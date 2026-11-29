@@ -31,7 +31,7 @@ def _edge(parent, child, matrix, **overrides):
         'method': 'touch_points',
         'calibration_id': 'calib_{}_{}'.format(parent, child),
         'date': '2026-11-29',
-        'evidence': 'evidence/calibration/20261129_cell_frame/README.md',
+        'evidence': 'evidence/calibration_20261129_cell_frame/README.md',
         'verification': 'Partially verified',
         'residual': {
             'translation_rms_mm': 1.0,

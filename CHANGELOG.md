@@ -19,6 +19,14 @@ their original narrative order.
   example stays `basis: unmeasured` with an empty transform list, every
   measurement claim is `Unverified`, and there is no runtime TF publisher,
   DDS, device or motion change. 16 new tests.
+- Cell touch-point fit (2026-11-29): new `jcheng_perception_core.cell_fit`
+  (Kabsch/SVD with a reflection guard) and `scripts/cell_frame.py fit-touch`.
+  It rejects fewer than three or collinear points, scores a hold-out set and,
+  only when a hold-out exists, emits a `Partially verified` YAML edge for
+  `config/cell_piper_x.yaml`. `rotation_rms_deg` is an angular proxy derived
+  from point residuals, not a measured orientation residual. Adds the evidence
+  bundle template under `docs/templates/cell_frame_evidence/` (README, example
+  input, summary). No hardware measurement; 10 new tests.
 - Ore-scene platform pivot (2026-11-28): the ore-scene documents record that the
   ArmPi Ultra platform is `Frozen`; S2, S4, S5, S6 and S8 are re-scoped to the
   PiPER X fixed cell, while S0, S1, S1.5, S3 and S7 stay platform-agnostic. The

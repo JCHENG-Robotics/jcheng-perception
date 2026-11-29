@@ -7,6 +7,13 @@ Kalman tracking. The HTTP/ROS adapters live in the edge and GPU packages.
 """
 
 from .backproject import build_observation
+from .cell_fit import (
+    CellFitError,
+    FitResult,
+    TouchPoint,
+    fit_cell_transform,
+    load_touch_points,
+)
 from .cell_frame import (
     CellFrame,
     CellFrameError,
@@ -82,11 +89,13 @@ from .view_bias import (
 __all__ = [
     'CameraHealth',
     'CameraSpec',
+    'CellFitError',
     'CellFrame',
     'CellFrameError',
     'ConstantVelocityKalman',
     'Detection',
     'DepthFrame',
+    'FitResult',
     'FrameEdge',
     'FrameMeta',
     'FusedTarget',
@@ -100,6 +109,7 @@ __all__ = [
     'Role',
     'TargetObservation',
     'TimestampRingBuffer',
+    'TouchPoint',
     'Track',
     'TrackManager',
     'TrackStatus',
@@ -110,6 +120,7 @@ __all__ = [
     'depth_sigma_m',
     'depth_valid_fraction',
     'deproject_pixel',
+    'fit_cell_transform',
     'fuse_observations',
     'invert_transform',
     'lateral_sigma_m',
@@ -119,6 +130,7 @@ __all__ = [
     'load_fusion_config',
     'load_gpu_config',
     'load_static_frames',
+    'load_touch_points',
     'make_transform',
     'matrix_from_quaternion',
     'object_yaw_from_points',

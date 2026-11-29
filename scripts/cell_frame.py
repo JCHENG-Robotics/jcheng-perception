@@ -2,17 +2,24 @@
 """Validate and compose the fixed-cell world frame registry."""
 
 import argparse
+import datetime
 import json
 import os
 import sys
 
 import numpy as np
+import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = os.path.join(ROOT, 'ros2_ws', 'src', 'jcheng_perception_core')
 if CORE not in sys.path:
     sys.path.insert(0, CORE)
 
+from jcheng_perception_core.cell_fit import (  # noqa: E402
+    CellFitError,
+    fit_cell_transform,
+    load_touch_points,
+)
 from jcheng_perception_core.cell_frame import (  # noqa: E402
     CellFrameError,
     load_cell_frame,
@@ -104,6 +111,98 @@ def _cmd_compose(args):
     return 0
 
 
+def _cmd_fit_touch(args):
+    """Fit T_cell_base from touch points and optionally emit a YAML edge."""
+    if args.json and args.emit_edge:
+        print('--json and --emit-edge are mutually exclusive', file=sys.stderr)
+        return 2
+    try:
+        points, holdout = load_touch_points(args.input)
+    except (OSError, CellFitError) as error:
+        print('invalid input: {}'.format(error), file=sys.stderr)
+        return 1
+    if args.holdout:
+        if holdout:
+            print(
+                'input already has a holdout list; drop --holdout',
+                file=sys.stderr)
+            return 2
+        if args.holdout >= len(points):
+            print(
+                '--holdout must be smaller than the fit point count',
+                file=sys.stderr)
+            return 2
+        holdout = points[-args.holdout:]
+        points = points[:-args.holdout]
+    try:
+        result = fit_cell_transform(points, holdout)
+    except CellFitError as error:
+        print('cannot fit: {}'.format(error), file=sys.stderr)
+        return 1
+    if args.emit_edge:
+        if not result.holdout_samples:
+            print(
+                'cannot emit an edge without hold-out points',
+                file=sys.stderr)
+            return 1
+        if not (args.calibration_id and args.date and args.evidence):
+            print(
+                '--emit-edge requires --calibration-id, --date and '
+                '--evidence', file=sys.stderr)
+            return 2
+        try:
+            date = datetime.date.fromisoformat(args.date).isoformat()
+        except ValueError:
+            print('--date must be YYYY-MM-DD', file=sys.stderr)
+            return 2
+        parts = args.evidence.replace('\\', '/').split('/')
+        if os.path.isabs(args.evidence) or '..' in parts:
+            print(
+                '--evidence must be repository-relative without ".."',
+                file=sys.stderr)
+            return 2
+        entry = {
+            'parent': 'cell',
+            'child': 'base_link',
+            'method': 'touch_points',
+            'calibration_id': args.calibration_id,
+            'date': date,
+            'evidence': args.evidence,
+            'verification': 'Partially verified',
+            'matrix': [
+                [round(value, 9) for value in row]
+                for row in result.matrix.tolist()
+            ],
+            'residual': {
+                'translation_rms_mm': round(result.translation_rms_mm, 6),
+                'rotation_rms_deg': round(result.rotation_rms_deg, 6),
+                'held_out_max_mm': round(result.holdout_max_mm, 6),
+                'samples': result.samples,
+            },
+            'note': (
+                'touch-point fit; rotation_rms_deg is an angular proxy '
+                'from point residuals'),
+        }
+        print(yaml.safe_dump([entry], sort_keys=False))
+        return 0
+    if args.json:
+        print(json.dumps(result.as_dict(), indent=2, sort_keys=True))
+        return 0
+    print('T_cell_base:')
+    print(_format_matrix(result.matrix))
+    print('fit: {} points, RMS {:.3f} mm, max {:.3f} mm, '
+          'angular proxy {:.3f} deg'.format(
+              result.samples, result.translation_rms_mm,
+              result.translation_max_mm, result.rotation_rms_deg))
+    if result.holdout_samples:
+        print('hold-out: {} points, RMS {:.3f} mm, max {:.3f} mm'.format(
+            result.holdout_samples, result.holdout_rms_mm,
+            result.holdout_max_mm))
+    else:
+        print('hold-out: none (--emit-edge requires one)')
+    return 0
+
+
 def _cmd_selftest(_args):
     """Run a synthetic registry check without touching a configuration."""
 
@@ -115,7 +214,7 @@ def _cmd_selftest(_args):
             'method': 'touch_points',
             'calibration_id': 'synthetic',
             'date': '2026-11-29',
-            'evidence': 'evidence/calibration/synthetic/README.md',
+            'evidence': 'evidence/calibration_synthetic/README.md',
             'verification': 'Partially verified',
             'residual': {
                 'translation_rms_mm': 1.0,
@@ -188,6 +287,22 @@ def _parser():
         '--point', nargs=3, type=float, metavar=('X', 'Y', 'Z'),
         help='optional point in the source frame')
     compose.set_defaults(func=_cmd_compose)
+
+    fit_touch = subparsers.add_parser(
+        'fit-touch',
+        help='fit T_cell_base from a touch-point JSON file')
+    fit_touch.add_argument(
+        '--input', required=True, help='touch-point JSON file')
+    fit_touch.add_argument(
+        '--holdout', type=int, default=0,
+        help='use the last N points as hold-out when the JSON has none')
+    fit_touch.add_argument(
+        '--emit-edge', action='store_true',
+        help='print a YAML edge block for config/cell_piper_x.yaml')
+    fit_touch.add_argument('--calibration-id', default='')
+    fit_touch.add_argument('--date', default='')
+    fit_touch.add_argument('--evidence', default='')
+    fit_touch.set_defaults(func=_cmd_fit_touch)
 
     selftest = subparsers.add_parser(
         'selftest', help='run a synthetic in-memory check')

@@ -98,6 +98,7 @@ jcheng-perception/
 │   ├── MODEL_ITERATION.md        # 模型迭代/热加载/调试
 │   ├── CALIBRATION.md            # 复用/更新标定
 │   ├── CELL_FRAME.md             # 固定单元世界系与标定 SOP
+│   ├── templates/                 # 证据包模板
 │   ├── FAILURE_MODES.md          # 故障与降级
 │   ├── EVIDENCE.md               # 本版本验证记录
 │   ├── ORE_SCENE_RESEARCH.md     # 矿石场景调研
@@ -119,7 +120,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # 世界系校验/组合 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 123 项 ROS-free 测试
+├── tests/                        # 133 项 ROS-free 测试
 └── capability.yaml
 ```
 

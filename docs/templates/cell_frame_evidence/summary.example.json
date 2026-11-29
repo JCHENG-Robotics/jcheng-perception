@@ -1,0 +1,25 @@
+{
+  "bundle": "calibration_20261201_cell_frame",
+  "date": "2026-12-01",
+  "kind": "cell_frame_calibration",
+  "hardware_claimed": true,
+  "operator": "<operator>",
+  "authorization_ref": "<session authorization record>",
+  "robot": "agilex.piper-x",
+  "arm_role": "follower_left",
+  "cell_id": "cell_piper_x_20261129",
+  "calibration_id": "calib_cell_to_base_20261201",
+  "method": "touch_points",
+  "input": "touch_points.json",
+  "fit": {
+    "translation_rms_mm": null,
+    "translation_max_mm": null,
+    "rotation_rms_deg": null,
+    "samples": null,
+    "holdout_samples": null,
+    "holdout_max_mm": null
+  },
+  "verification": "Partially verified",
+  "config_hashes": {},
+  "notes": []
+}

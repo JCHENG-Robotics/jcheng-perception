@@ -64,7 +64,41 @@
 - 用低速度把 TCP 依次触到各点，记录**总线实测关节**（不是
   `/joint_states` 命令缓存）经 URDF FK 得到的 `base_link` 坐标，同时记录
   各点的 `cell` 坐标。
-- 最小二乘刚体拟合（SVD），留出至少 1 个点不参与拟合。
+- 输入 JSON（单位必须是米；`holdout` 至少 1 点）：
+
+```json
+{
+  "unit": "m",
+  "points": [
+    {"label": "p1", "cell": [0.30, 0.10, 0.05], "base": [0.32, 0.11, 0.06]}
+  ],
+  "holdout": [
+    {"label": "h1", "cell": [0.50, 0.20, 0.10], "base": [0.51, 0.21, 0.11]}
+  ]
+}
+```
+
+- 拟合与生成登记条目：
+
+```bash
+# 只看拟合结果（JSON 可解析）
+python3 scripts/cell_frame.py --json fit-touch \
+  --input evidence/calibration_20261201_cell_frame/touch_points.json
+
+# 生成可粘贴到 config/cell_piper_x.yaml 的 transforms 块
+python3 scripts/cell_frame.py fit-touch \
+  --input evidence/calibration_20261201_cell_frame/touch_points.json \
+  --emit-edge \
+  --calibration-id calib_cell_to_base_20261201 \
+  --date 2026-12-01 \
+  --evidence evidence/calibration_20261201_cell_frame/README.md
+```
+
+- 拟合用 Kabsch/SVD；少于 3 点或点共线时拒绝。`--emit-edge` 要求至少 1 个
+  留出点，输出 `Partially verified` 的 YAML 边；`Verified` 仍需操作员复核
+  证据后才能手工升级。
+- `rotation_rms_deg` 在触碰拟合里是**角度代理值**：由点残差和点云半径换算，
+  不是直接测量的姿态残差。
 - 方法字段：`touch_points`；若来自安装图，用 `vendor_drawing` 并必须另做
   留出验证，不能只写“图纸”。
 
@@ -125,8 +159,9 @@
 
 ## 8. 证据与版本
 
-- 证据目录：`evidence/calibration/<YYYYMMDD>_cell_frame/`，内含
-  `README.md`、原始触碰点/图像、拟合脚本输出、残差表。
+- 证据目录：`evidence/calibration_<YYYYMMDD>_cell_frame/`，内含
+  `README.md`、`touch_points.json`、拟合脚本输出、残差表；模板见
+  `docs/templates/cell_frame_evidence/`。
 - 每个标定一个 `calibration_id`；数据集与评测引用它。
 - 单元改动（相机支架、夹具、桌面、夹爪）后**必须**新开日期文件，不覆盖旧
   文件；旧数据集保留旧 `calibration_id`。
@@ -168,6 +203,17 @@ python3 scripts/cell_frame.py --config config/cell_piper_x.yaml \
 # 组合 cell -> top_optical，并映射一个点
 python3 scripts/cell_frame.py --config config/cell_piper_x.yaml \
   compose --source cell --target top_optical --point 0.3 0.1 0.0
+
+# 从触碰点拟合 T_cell_base（--json 输出机器可读结果）
+python3 scripts/cell_frame.py --json fit-touch \
+  --input evidence/calibration_20261201_cell_frame/touch_points.json
+
+# 生成 edges 条目（必须有留出点；输出 Partially verified）
+python3 scripts/cell_frame.py fit-touch \
+  --input evidence/calibration_20261201_cell_frame/touch_points.json \
+  --emit-edge --calibration-id calib_cell_to_base_20261201 \
+  --date 2026-12-01 \
+  --evidence evidence/calibration_20261201_cell_frame/README.md
 
 # 不读配置的合成自检
 python3 scripts/cell_frame.py selftest

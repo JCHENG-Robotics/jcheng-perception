@@ -113,6 +113,7 @@ jcheng-perception/
 │   ├── MODEL_ITERATION.md        # model iteration / hot reload / debugging
 │   ├── CALIBRATION.md            # reuse / update calibration
 │   ├── CELL_FRAME.md             # cell/world frame registry and SOP (Chinese)
+│   ├── templates/                 # evidence bundle templates
 │   ├── FAILURE_MODES.md          # faults and degradation
 │   ├── EVIDENCE.md               # verification record for this version
 │   ├── ORE_SCENE_RESEARCH.md     # ore scene research (Chinese)
@@ -134,7 +135,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # cell frame validator/composer
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 123 ROS-free tests
+├── tests/                        # 133 ROS-free tests
 └── capability.yaml
 ```
 

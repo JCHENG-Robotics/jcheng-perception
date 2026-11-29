@@ -46,7 +46,7 @@ transforms: []
 #                                 # pnp_tag | robot_world_hand_eye | caliper
 #     calibration_id: calib_cell_to_base_20261201
 #     date: "2026-12-01"
-#     evidence: evidence/calibration/20261201_cell_frame/README.md
+#     evidence: evidence/calibration_20261201_cell_frame/README.md
 #     verification: Partially verified   # Verified | Partially verified |
 #                                        # Unverified | Inconclusive
 #     matrix:                     # T_cell_base
@@ -65,7 +65,7 @@ transforms: []
 #     method: pnp_tag
 #     calibration_id: calib_cell_to_top_20261201
 #     date: "2026-12-01"
-#     evidence: evidence/calibration/20261201_cell_frame/README.md
+#     evidence: evidence/calibration_20261201_cell_frame/README.md
 #     verification: Partially verified
 #     matrix:                     # T_cell_top_optical
 #       - [1.0, 0.0, 0.0, 0.0]
@@ -83,7 +83,7 @@ transforms: []
 #     method: caliper
 #     calibration_id: calib_tcp_left_20261201
 #     date: "2026-12-01"
-#     evidence: evidence/calibration/20261201_cell_frame/README.md
+#     evidence: evidence/calibration_20261201_cell_frame/README.md
 #     verification: Partially verified
 #     matrix:                     # T_base_link_tcp_left
 #       - [1.0, 0.0, 0.0, 0.0]
