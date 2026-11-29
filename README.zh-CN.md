@@ -80,6 +80,7 @@ jcheng-perception/
 │   ├── fusion.yaml               # 关联/滤波/相位先验
 │   ├── fusion_demo.yaml
 │   ├── frames.yaml               # 外机位静态外参回退
+│   ├── cell_piper_x.example.yaml # 固定单元世界系模板
 │   ├── gpu.yaml                  # 真实 GPU 模型路径（Ultralytics）
 │   ├── gpu_mock.yaml             # 无模型演示
 │   ├── gpu_onnx.example.yaml     # ONNX Runtime CPU
@@ -96,6 +97,7 @@ jcheng-perception/
 │   ├── DEPLOYMENT.md             # Pi5 + 笔记本部署
 │   ├── MODEL_ITERATION.md        # 模型迭代/热加载/调试
 │   ├── CALIBRATION.md            # 复用/更新标定
+│   ├── CELL_FRAME.md             # 固定单元世界系与标定 SOP
 │   ├── FAILURE_MODES.md          # 故障与降级
 │   ├── EVIDENCE.md               # 本版本验证记录
 │   ├── ORE_SCENE_RESEARCH.md     # 矿石场景调研
@@ -114,9 +116,10 @@ jcheng-perception/
 ├── scripts/
 │   ├── simulate_pipeline.py      # 离线全链路仿真
 │   ├── ore_scene.py              # 离线矿石 S1 CLI
+│   ├── cell_frame.py             # 世界系校验/组合 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 93 项 ROS-free 测试（77 原有 + 16 矿石 S1）
+├── tests/                        # 123 项 ROS-free 测试
 └── capability.yaml
 ```
 
@@ -264,6 +267,7 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 - [部署](docs/DEPLOYMENT.md)
 - [模型迭代](docs/MODEL_ITERATION.md)
 - [标定](docs/CALIBRATION.md)
+- [固定单元世界系](docs/CELL_FRAME.md)
 - [故障模式](docs/FAILURE_MODES.md)
 - [实机接入记录](docs/HARDWARE_BRINGUP.md)
 - [验证证据](docs/EVIDENCE.md)

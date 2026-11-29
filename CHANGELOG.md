@@ -8,6 +8,17 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Cell/world frame scaffold (2026-11-29): new ROS-free
+  `jcheng_perception_core.cell_frame` registry and `scripts/cell_frame.py`
+  CLI (`validate`, `compose`, `selftest`), plus
+  `config/cell_piper_x.example.yaml` and `docs/CELL_FRAME.md`. The registry
+  validates row-major 4x4 measured edges (orthonormal rotation, determinant
+  +1, required method/date/residual/evidence, one parent per child, acyclic),
+  composes `cell -> base_link -> top_optical/tcp_left`, and refuses to compose
+  a template with no measured edge. **No calibration was performed**: the
+  example stays `basis: unmeasured` with an empty transform list, every
+  measurement claim is `Unverified`, and there is no runtime TF publisher,
+  DDS, device or motion change. 16 new tests.
 - Ore-scene platform pivot (2026-11-28): the ore-scene documents record that the
   ArmPi Ultra platform is `Frozen`; S2, S4, S5, S6 and S8 are re-scoped to the
   PiPER X fixed cell, while S0, S1, S1.5, S3 and S7 stay platform-agnostic. The

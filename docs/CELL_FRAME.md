@@ -1,0 +1,176 @@
+# 固定单元世界系（cell frame）
+
+> 状态：**离线脚手架，未在 PiPER X 实机测量**（2026-11-29）。本文定义的
+> `cell` 链是测量与登记格式，不是已完成的标定；所有未测量条目保持
+> `Verification: Unverified`。ArmPi 的标定结果**不迁移**到本单元。
+
+## 1. 目的与边界
+
+`cell` 是固定工作单元的世界系，也是感知目标、末端位姿、数据集来源和评测
+指标的公共参考。它解决的是“同一个点在相机、机械臂和数据集里各说各话”的
+问题，不解决：
+
+- 相机内参（在 `config/cameras.yaml` 与驱动 `CameraInfo`）；
+- 腕部手眼 `T_ee_cam`（随姿态变化，留在 `config/wrist_tf.yaml` 一类的动态
+  配置里）；
+- 绝对精度（PiPER X 只有 ±0.1 mm 重复精度，没有绝对精度指标）；
+- 零位/TCP 误差（会原样进入 `cell` 链）。
+
+本仓库**不重新发布**机器人标定。`cell` 链只是把实测值登记下来，并给出可
+复核的残差和证据路径。
+
+## 2. 帧约定
+
+| 帧 | 含义 | 说明 |
+|---|---|---|
+| `cell` | 单元世界系根 | 原点在单元基准点；+X 操作员右侧，+Y 远离操作员，+Z 向上，右手系，单位 m |
+| `base_link` | 左臂（follower）基座 | PiPER X 固定单元里左臂是执行臂；右臂是只读示教臂，**不进入**本变换树 |
+| `top_optical` | 顶置相机光学帧 | 以部署时驱动的 `frame_id` 为准；示例名不是硬编码 |
+| `tcp_left` | 左臂工具中心点 | 夹爪指尖中点；不是法兰面 |
+
+矩阵约定与 `geometry.py` 一致：`p_parent = T_parent_child @ p_child`，行主序
+4×4，最后一行 `[0, 0, 0, 1]`。
+
+## 3. 与现有配置的关系
+
+| 文件 | 角色 | 是否被本文件替代 |
+|---|---|---|
+| `config/frames.yaml` | 运行时外机位静态回退 `T_base_front` | 否；回退值不是单元标定记录 |
+| `config/wrist_tf.yaml` | 腕部总线实测 TF + 手眼 | 否；眼在手随姿态变化 |
+| `config/cell_piper_x.example.yaml` | `cell` 链模板 | — |
+| `config/cell_piper_x.yaml` | 测量后的 `cell` 链（尚未创建） | — |
+| `jcheng-scenarios` environment profile | 声明式 `frames`/`stations`/`zones` | 否；声明不覆盖实测 TF |
+| `jcheng-devices` `assets/calibration/` | 设备标定资产（计划布局） | 否；资产策略落地后可迁移 |
+
+`jcheng-scenarios` 的 environment profile 只声明帧名和关系，不写数字；本文件
+的 `cell` 链提供数字。两者帧名必须一致，否则消费者会拼错链。
+
+## 4. 标定顺序
+
+1. **夹爪/TCP 几何**：指尖位置、行程、开合方向。当前未测，先做这一步，
+   否则手眼和 `cell→base` 都会标到错的 TCP。
+2. **两相机内参**：`top` 与腕部相机；不需要机械臂运动。
+3. **`cell→base_link`**：安装图或触碰基准点。
+4. **`cell→top_optical`**：单元里固定标定板，PnP 或 robot-world hand-eye。
+5. **回环验收**：见 §7。
+
+腕部 `T_ee_cam`（AX=XB）后置；`cell` 链不包含它。
+
+## 5. 测量方法
+
+### 5.1 `cell→base_link`
+
+- 在单元基准上放 3 个以上不共线的标定点（或使用安装孔尺寸图）。
+- 用低速度把 TCP 依次触到各点，记录**总线实测关节**（不是
+  `/joint_states` 命令缓存）经 URDF FK 得到的 `base_link` 坐标，同时记录
+  各点的 `cell` 坐标。
+- 最小二乘刚体拟合（SVD），留出至少 1 个点不参与拟合。
+- 方法字段：`touch_points`；若来自安装图，用 `vendor_drawing` 并必须另做
+  留出验证，不能只写“图纸”。
+
+### 5.2 `cell→top_optical`
+
+- 在单元内固定一块 Charuco/AprilTag 板（不随机械臂移动）。
+- 用 `top` 相机多姿态拍板，OpenCV `calibrateCamera`/PnP 解 `T_cam_board`；
+  用至少 3 个已知 `cell` 点（板角或基准点）求 `T_cell_cam`。
+- 留出至少 2 张图/2 个点做验证，报告重投影残差与留出点误差。
+- 方法字段：`pnp_tag`；若同时用机械臂持板解 AX=XB，用
+  `robot_world_hand_eye`。
+
+### 5.3 `base_link→tcp_left`
+
+- 用卡尺/触板测指尖中点相对法兰的平移；夹爪方向用棋盘/直角尺确认。
+- 方法字段：`caliper` 或 `touch_points`。
+- 这一步与 `cell` 链独立，但必须先做，因为 `cell→base` 的触碰点就是 TCP。
+
+## 6. 配置字段
+
+`config/cell_piper_x.example.yaml` 是模板，测量后复制为
+`config/cell_piper_x.yaml` 再填值。关键字段：
+
+- `cell.basis`：`design_target` / `unmeasured` / `measured`；有 `transforms`
+  时必须是 `measured`。
+- `transforms[]`：每条边一个 `parent`、`child`、`matrix`、`method`、
+  `calibration_id`、`date`、`evidence`、`verification`、`residual`。
+- `method` 枚举：`drawing`、`vendor_drawing`、`touch_points`、`pnp_tag`、
+  `robot_world_hand_eye`、`caliper`。
+- `verification` 使用统一词汇：`Verified`、`Partially verified`、
+  `Unverified`、`Inconclusive`。
+- `residual`：`translation_rms_mm`、`rotation_rms_deg`、`held_out_max_mm`、
+  `samples`；`Verified` 至少要求 1 个样本，`Partially verified` 也必须有
+  residual 块。
+- `evidence`：仓库相对路径，不能是绝对路径或含 `..`。
+- `cell.invalidation_triggers`：明写什么情况下必须重标。
+
+校验器拒绝：非正交旋转、行列式不为 +1、重复 child、未知 parent、环、
+缺少 residual 的 `Verified`/`Partially verified`、空证据路径、`basis` 与
+`transforms` 不一致。
+
+## 7. 验收标准（建议，待 Board 确认）
+
+以下阈值是**建议值**，不是已测量的承诺；正式值在第一次实机测量后由 Board
+设定并写入证据：
+
+| 检查 | 建议阈值 |
+|---|---|
+| `cell→base` 留出点误差 | ≤ 5 mm |
+| `cell→top` 留出点误差 | ≤ 5 mm |
+| 标定板重投影 RMS | ≤ 2 px |
+| 旋转正交性 | 1e-5（校验器强制） |
+| 回环 `T @ inv(T)` | ≤ 1e-9（数值） |
+| 重复性 | 同一姿态重复 5 次，报告 P50/P95 |
+
+没有留出数据时只能写 `Unverified`，不能写 `Verified`。合成/桌面复算不算
+实机验证。
+
+## 8. 证据与版本
+
+- 证据目录：`evidence/calibration/<YYYYMMDD>_cell_frame/`，内含
+  `README.md`、原始触碰点/图像、拟合脚本输出、残差表。
+- 每个标定一个 `calibration_id`；数据集与评测引用它。
+- 单元改动（相机支架、夹具、桌面、夹爪）后**必须**新开日期文件，不覆盖旧
+  文件；旧数据集保留旧 `calibration_id`。
+- 单元改动后若未重标，所有使用 `cell` 链的评测标 `Inconclusive`。
+
+## 9. 硬件会话安全
+
+- 每次实机运动需要单独、明确、当次的操作员授权；不得由 CI、脚本或
+  无人值守流程触发。
+- 开始前停止 `piper_web`/`piper-capture` tmux，确认网关 inactive；CAN 只允许
+  一个写者。
+- 低速、小步、单臂；先确认整条实测位姿在 URDF 包络内（R38）。
+- 触碰标定点时用软尖/低力矩，避免撞夹具；操作员手边保留软件停止路径。
+- 软件停止不是急停；本平台没有 e-stop、抱闸或自碰撞模型。
+
+## 10. 消费者与后续
+
+`cell` 链先服务于离线与评测，按需接入运行时：
+
+- **回放误差**：把回放的 TCP 位姿与示教位姿都变换到 `cell`，按毫米报告。
+- **数据集来源**：`provenance.json` 记录 `cell` 的 `calibration_id`。
+- **GloVLA 式几何搬运**：`ĉ_j`（物体中心）和 `p_ee` 都在 `cell` 系，
+  handoff 球 `r_o=0.12 m`/`r_b=0.18 m` 的门禁才有意义。
+- **场景/仿真**：environment profile 的 `frames` 与 `cell` 链同名；Gazebo
+  单元按同一原点摆放。
+- **静态 PCD（v1，可选）**：只有出现碰撞检查或仿真对齐消费者时才建；固定
+  单元没有移动底盘，当前不建，避免资产腐烂。
+
+## 11. 命令
+
+```bash
+# 校验模板（允许 incomplete）
+python3 scripts/cell_frame.py validate
+
+# 测量后校验并检查证据文件存在
+python3 scripts/cell_frame.py --config config/cell_piper_x.yaml \
+  validate --check-evidence
+
+# 组合 cell -> top_optical，并映射一个点
+python3 scripts/cell_frame.py --config config/cell_piper_x.yaml \
+  compose --source cell --target top_optical --point 0.3 0.1 0.0
+
+# 不读配置的合成自检
+python3 scripts/cell_frame.py selftest
+```
+
+`compose` 在登记表没有实测边时直接失败；这是刻意的 fail-closed。

@@ -1,0 +1,97 @@
+# Cell/world frame registry — template (no measurement yet).
+#
+# Copy this file to config/cell_piper_x.yaml after a measured session.  Never
+# put a guessed matrix into a measured file: an unmeasured cell stays
+# `basis: unmeasured` with an empty `transforms` list, and `compose` refuses to
+# run until at least one edge is measured.  Field contract and the calibration
+# procedure are in docs/CELL_FRAME.md.
+#
+# The matrix is row-major 4x4 and maps child coordinates into parent
+# coordinates:  p_parent = T_parent_child @ p_child.  Translations are metres.
+schema: jcheng.perception.cell_frame.v1
+cell:
+  id: cell_piper_x_20261129
+  root_frame: cell
+  base_frame: base_link
+  basis: unmeasured          # design_target | unmeasured | measured
+  units: m
+  handedness: right
+  description: >
+    Fixed PiPER X cell. The left arm is the follower and the execution arm;
+    its base defines base_link. The right leader is teach-only and is not part
+    of this transform tree. The cell origin is the workcell datum (see
+    docs/CELL_FRAME.md): +X to the operator's right, +Y away from the operator,
+    +Z up, right-handed.
+  boundaries:
+    - Not a TF publisher; runtime TF still comes from the perception nodes.
+    - The wrist hand-eye stays in config/wrist_tf.yaml; it is pose-dependent.
+    - No static point cloud in v0; add a PCD only when a collision or
+      simulation consumer exists.
+    - Not an absolute-accuracy claim for PiPER X; only the measured residual
+      is recorded.
+  invalidation_triggers:
+    - The top-camera bracket or its mount is moved, bumped or re-tightened.
+    - The arm base, workcell datum, table or fixture is changed.
+    - The gripper or the TCP is replaced.
+    - The camera, lens or resolution is changed.
+transforms: []
+
+# Measured entries look like the blocks below.  The values are placeholders,
+# not measurements; remove the leading "# " only after a real session.
+#
+# transforms:
+#   - parent: cell
+#     child: base_link
+#     method: touch_points        # drawing | vendor_drawing | touch_points |
+#                                 # pnp_tag | robot_world_hand_eye | caliper
+#     calibration_id: calib_cell_to_base_20261201
+#     date: "2026-12-01"
+#     evidence: evidence/calibration/20261201_cell_frame/README.md
+#     verification: Partially verified   # Verified | Partially verified |
+#                                        # Unverified | Inconclusive
+#     matrix:                     # T_cell_base
+#       - [1.0, 0.0, 0.0, 0.0]
+#       - [0.0, 1.0, 0.0, 0.0]
+#       - [0.0, 0.0, 1.0, 0.0]
+#       - [0.0, 0.0, 0.0, 1.0]
+#     residual:
+#       translation_rms_mm: 0.0
+#       rotation_rms_deg: 0.0
+#       held_out_max_mm: 0.0
+#       samples: 0
+#
+#   - parent: cell
+#     child: top_optical          # replace with the deployed optical frame
+#     method: pnp_tag
+#     calibration_id: calib_cell_to_top_20261201
+#     date: "2026-12-01"
+#     evidence: evidence/calibration/20261201_cell_frame/README.md
+#     verification: Partially verified
+#     matrix:                     # T_cell_top_optical
+#       - [1.0, 0.0, 0.0, 0.0]
+#       - [0.0, 1.0, 0.0, 0.0]
+#       - [0.0, 0.0, 1.0, 0.0]
+#       - [0.0, 0.0, 0.0, 1.0]
+#     residual:
+#       translation_rms_mm: 0.0
+#       rotation_rms_deg: 0.0
+#       held_out_max_mm: 0.0
+#       samples: 0
+#
+#   - parent: base_link
+#     child: tcp_left
+#     method: caliper
+#     calibration_id: calib_tcp_left_20261201
+#     date: "2026-12-01"
+#     evidence: evidence/calibration/20261201_cell_frame/README.md
+#     verification: Partially verified
+#     matrix:                     # T_base_link_tcp_left
+#       - [1.0, 0.0, 0.0, 0.0]
+#       - [0.0, 1.0, 0.0, 0.0]
+#       - [0.0, 0.0, 1.0, 0.0]
+#       - [0.0, 0.0, 0.0, 1.0]
+#     residual:
+#       translation_rms_mm: 0.0
+#       rotation_rms_deg: 0.0
+#       held_out_max_mm: 0.0
+#       samples: 0

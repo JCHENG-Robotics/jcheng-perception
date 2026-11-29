@@ -7,6 +7,17 @@ Kalman tracking. The HTTP/ROS adapters live in the edge and GPU packages.
 """
 
 from .backproject import build_observation
+from .cell_frame import (
+    CellFrame,
+    CellFrameError,
+    FrameEdge,
+    Residual,
+    load_cell_frame,
+    parse_cell_frame,
+    summarize,
+    transform_between,
+    transform_root_to,
+)
 from .config import (
     CameraSpec,
     FusionConfig,
@@ -71,9 +82,12 @@ from .view_bias import (
 __all__ = [
     'CameraHealth',
     'CameraSpec',
+    'CellFrame',
+    'CellFrameError',
     'ConstantVelocityKalman',
     'Detection',
     'DepthFrame',
+    'FrameEdge',
     'FrameMeta',
     'FusedTarget',
     'FusionConfig',
@@ -82,6 +96,7 @@ __all__ = [
     'Phase',
     'PipelineStatus',
     'PoseRingBuffer',
+    'Residual',
     'Role',
     'TargetObservation',
     'TimestampRingBuffer',
@@ -100,6 +115,7 @@ __all__ = [
     'lateral_sigma_m',
     'link_stalled',
     'load_camera_specs',
+    'load_cell_frame',
     'load_fusion_config',
     'load_gpu_config',
     'load_static_frames',
@@ -108,6 +124,7 @@ __all__ = [
     'object_yaw_from_points',
     'offset_statistics',
     'paired_offsets',
+    'parse_cell_frame',
     'phase_for_observations',
     'plane_pose_from_points',
     'project_point',
@@ -116,8 +133,11 @@ __all__ = [
     'quaternion_yaw',
     'sample_bbox_depth',
     'sample_depth',
+    'summarize',
+    'transform_between',
     'transform_point',
     'transform_points',
+    'transform_root_to',
     'uplink_allowed',
     'view_factor',
     'yaw_quaternion',

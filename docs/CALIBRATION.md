@@ -84,6 +84,7 @@ D = [0.14971375, -0.44610982, 6.162e-06, -0.00012207, 0.34121030]
 | 相机话题、光学帧、内参回退、深度噪声/量程 | `config/cameras.yaml` |
 | 腕部总线实测 TF、手眼矩阵、伺服映射 | `config/wrist_tf.yaml` |
 | 外机位静态回退 `T_base_front` | `config/frames.yaml` |
+| 固定单元世界系 `cell` 链（PiPER X） | `config/cell_piper_x.yaml`；模板 `config/cell_piper_x.example.yaml` |
 | 合成场景内参/话题 | `config/cameras_synthetic.yaml` |
 | 融合/方向/合并参数 | `config/fusion.yaml` |
 
@@ -91,13 +92,20 @@ D = [0.14971375, -0.44610982, 6.162e-06, -0.00012207, 0.34121030]
 `wrist_tf` 实时发布。缺失 TF 时观测被丢弃。启动 `wrist_tf` 前需 source 厂商
 工作区（`ros_robot_controller_msgs`）。
 
+PiPER X 固定单元的 `cell` 链（`cell → base_link → top_optical/tcp_left`）见
+[CELL_FRAME.md](CELL_FRAME.md)。ArmPi 的外参和手眼值**不迁移**到该单元；在
+`cell` 链没有实测边之前，`scripts/cell_frame.py compose` 直接失败，不能拿它
+做任何评测。
+
 ## 3. 重新标定的触发条件
 
 - 相机支架松动、碰撞、重新安装；
 - 更换相机/镜头/分辨率；
 - 深度-彩色对齐参数变化；
 - 固定目标在 base 下的残差持续超过误差预算；
-- 外机位静态标定后底盘/云台结构改动。
+- 外机位静态标定后底盘/云台结构改动；
+- 单元基准、桌面、夹具或顶置相机支架改动（见 `cell` 链的
+  `invalidation_triggers`）。
 
 腕相机手眼流程见 `jcheng-manipulation/docs/phase2/CALIBRATION.md`；外机位
 流程见 `evidence/calibration/20261120/` 与
