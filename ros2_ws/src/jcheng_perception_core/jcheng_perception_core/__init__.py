@@ -79,6 +79,14 @@ from .types import (
     TargetObservation,
     TrackStatus,
 )
+from .target_pose import (
+    PlanarTarget,
+    TargetPoseError,
+    homography,
+    planar_target,
+    pose_from_homography,
+    table_point,
+)
 from .weighting import fuse_observations, phase_for_observations, view_factor
 from .view_bias import (
     ViewBias,
@@ -105,10 +113,12 @@ __all__ = [
     'PerceptionPipeline',
     'Phase',
     'PipelineStatus',
+    'PlanarTarget',
     'PoseRingBuffer',
     'Residual',
     'Role',
     'TargetObservation',
+    'TargetPoseError',
     'TimestampRingBuffer',
     'Tool',
     'TouchPoint',
