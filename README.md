@@ -10,13 +10,16 @@ with the **capture timestamp**, the Pi 5 matches depth and TF by that timestamp,
 weights the two views by distance-dependent variance, and publishes one fused
 target pose for the arm planner.
 
-> Status: **Experimental** — v0.1.0 as of 2026-11-26: code, offline simulation,
+> Status: **Experimental** — v0.1.0 as of 2026-11-30: code, offline simulation,
 > single-host synthetic, Pi 5 ARM64 synthetic, the wrist real-camera data path,
 > bus-measured wrist TF, the single static-pose table-plane check, the
 > cross-machine YOLO detection path, the ADR 0004 aligned external camera, the
-> split-edge ingress/fusion pipeline, a single 60 s dual-view tag run and the
-> offline ore-scene S1 pipeline are verified. Multi-pose accuracy, a repeatable
-> full dual-view window, real-ore accuracy and motion integration are not.
+> split-edge ingress/fusion pipeline, the systemd-managed split stack, a single
+> 60 s dual-view tag run and the offline ore-scene S1 pipeline are verified.
+> Multi-pose accuracy, a repeatable full dual-view window, real-ore accuracy and
+> motion integration are not. The host/GPU path builds on Jazzy and the Pi edge
+> stays on Humble (2026-11-28); the SAM3 + Qwen advisor client is offline-tested
+> and live-smoke-tested but **not deployed** in the pipeline.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
 > **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free
@@ -125,14 +128,14 @@ jcheng-perception/
 │   ├── jcheng_perception_msgs/   # provisional IDL (M2 promotes to jcheng-interfaces)
 │   ├── jcheng_perception_core/   # pure Python, no ROS dependency
 │   ├── jcheng_perception_edge/   # Pi 5 node + synthetic scene + wrist_tf
-│   ├── jcheng_perception_gpu/    # laptop GPU detector node
+│   ├── jcheng_perception_gpu/    # laptop GPU detector node (YOLO + sam3_advisor)
 │   └── jcheng_perception_scene/  # offline ore S1 (ROS-free, no weights)
 ├── scripts/
 │   ├── simulate_pipeline.py      # offline full-pipeline simulation
 │   ├── ore_scene.py              # offline ore S1 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 93 ROS-free tests (77 existing + 16 ore S1)
+├── tests/                        # 142 ROS-free tests (current main)
 └── capability.yaml
 ```
 
@@ -188,6 +191,11 @@ ros2 launch jcheng_perception_edge pi5_edge.launch.py
 ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 ```
 
+Production uses the systemd split stack (`deploy/systemd/`), one unit per
+ingress/fusion/TF process with restart budgets and an `OnFailure` alert; see
+[deploy/systemd/README.md](deploy/systemd/README.md). The units run
+`docker exec` wrappers on the Pi host and add no device or motion access.
+
 Deployment, DDS, camera drivers and single-device ownership conflicts are in
 [DEPLOYMENT.md](docs/DEPLOYMENT.md). The real wrist TF must come from
 `wrist_tf`'s bus-measured joints, not the vendor `/joint_states` command cache;
@@ -218,7 +226,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Output track | 1 confirmed, two-view fused, weights 0.21 / 0.79, phase FINE |
 | Real-model CPU smoke | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s (first frame), 4 boxes each |
 | Real-model GPU smoke | RTX 3060: Ultralytics steady **9.0 ms (FP32) / 7.4 ms (FP16)** per image; ROS node 54.3 ms/frame average |
-| Unit tests | 93 passed (current `main`) |
+| Unit tests | 142 passed (current `main`, 2026-11-30) |
 | colcon build | 4 packages (Jazzy host) |
 
 > These synthetic numbers are not hardware accuracy or latency validation. The
@@ -245,6 +253,8 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | External camera (ADR 0004) | Executed 2026-11-24: `armpi-ext-cam.service` disabled; `armpi-rs-depth.service` owns the D435i and publishes colour + aligned depth; config uses `/camera/aligned_depth_to_color/image_raw` |
 | Aligned-depth rate | Colour ~6.5 Hz / aligned depth ~3.9 Hz on the rebuilt 2026-11-25 image (`jcheng-system` deploy acceptance) |
 | Split edge | Per-camera ingress + fusion with respawn; static run 4: 134 external + 226 wrist observations, cross-view 1.55 mm, fusion max/p95/final 2.14 / 1.64 / 1.96 mm; the external ingress watchdog restarted at 25 s and the fused track survived |
+| Systemd split stack | One unit per process (2 ingress + fusion + wrist/ext TF) with `Restart=always`, a 10/300 s budget and an `OnFailure` alert; installed and observed on the robot 2026-11-25; 22 static deploy tests |
+| Advisor client | `sam3_advisor` backend: `JUDGE` -> one `sam3:<prompt>` box, `SKIP`/`NO_MASK` -> empty, transport errors -> `DetectorError`; two-frame live HTTP smoke 0.961 / 0.973; **not deployed** in the pipeline, capacity ~0.52 req/s |
 | Dual-view tag run 9 | 240 external + 195 wrist observations over 60 s; cross-view 3.37 mm; fused p95 3.78 mm, final 1.19 mm, max 10.03 mm (12.4 mm view-switch transient); no 67 mm reference step |
 | Repeatability run 10 | External stream continuous for 60 s (267 observations); the wrist depth reader wedged at 7.5 s (26 observations); the full dual-view window is **not repeatable** |
 | D435i depth recovery | If depth is missing (`uvcvideo -71`), restart `armpi-rs-depth`, then `reset-failed`/start the ingress; documented in [FAILURE_MODES.md](docs/FAILURE_MODES.md) |
@@ -271,6 +281,10 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - **No model weights in the repository**: see
   [MODEL_ITERATION.md](docs/MODEL_ITERATION.md) and
   [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
+- **No runtime `jcheng-interfaces` consumption**: this is an explicit v0.2.0
+  contract waiver (2026-11-27), not an adoption. The repository imports no
+  `jcheng_interfaces` types; `jcheng_perception_msgs` stays provisional and the
+  pin is added when the messages are promoted to the contract repository.
 
 ## 9. References and sources
 
