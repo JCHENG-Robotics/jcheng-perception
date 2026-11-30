@@ -4,11 +4,13 @@
 
 **分布式机器人视觉感知（D 方案）**：树莓派 5 负责图像采集、深度解码、TF 维护、时间戳环形缓存、3D 反投影、目标关联与卡尔曼融合；笔记本 GPU 异步承担两路 YOLO 检测。图像经压缩跨 ROS 2 传输，检测结果携带**采集时间戳**返回；Pi 5 按时间戳回溯匹配深度与 TF，两路观测按距离动态加权，输出统一目标位姿给机械臂规划。
 
-> 状态：**实验性** — v0.1.0（2026-11-26）：代码、离线仿真、单机合成、Pi 5 ARM64
+> 状态：**实验性** — v0.1.0（2026-11-30）：代码、离线仿真、单机合成、Pi 5 ARM64
 > 合成、腕部真实相机数据链路、腕部总线实测 TF、单姿态桌面平面核验、外机位跨机
-> 真实 YOLO 检测链路、ADR 0004 外机位对齐深度、split-edge 入站/融合管线、单次
-> 60 s 双视图 tag run 与离线 ORE 场景 S1 已验证；多姿态精度、可重复的完整双视图、
-> 真实矿石精度与运动集成未验证。
+> 真实 YOLO 检测链路、ADR 0004 外机位对齐深度、split-edge 入站/融合管线、
+> systemd 托管的 split 栈、单次 60 s 双视图 tag run 与离线 ORE 场景 S1 已验证；
+> 多姿态精度、可重复的完整双视图、真实矿石精度与运动集成未验证。主机/GPU 路径
+> 于 2026-11-28 起默认 Jazzy，Pi 边缘仍为 Humble；SAM3 + Qwen advisor 客户端已
+> 通过离线测试与两帧实机 HTTP 烟测，但**尚未部署**到管线。
 > 本仓库不包含模型权重，不包含厂商代码，不发布任何运动命令。
 > **矿石场景理解（离线 S1，2026-11-26）**：新增 ROS-free 的
 > `jcheng_perception_scene` 子模块，提供实例 mask、版本化场景状态、可复现
@@ -109,6 +111,7 @@ jcheng-perception/
 │   ├── ORE_SCENE_EVALUATION.md   # 评测协议
 │   ├── ORE_SCENE_S1.md           # S1 验证报告
 │   └── adr/
+├── deploy/systemd/               # Pi 宿主机的 split 三进程 systemd unit
 ├── ros2_ws/src/
 │   ├── jcheng_perception_msgs/   # 临时 IDL（M2 提升到 jcheng-interfaces）
 │   ├── jcheng_perception_core/   # 纯 Python，无 ROS 依赖
@@ -121,7 +124,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # 世界系校验/组合 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 138 项 ROS-free 测试
+├── tests/                        # 182 项 ROS-free 测试
 └── capability.yaml
 ```
 
@@ -174,6 +177,11 @@ ros2 launch jcheng_perception_edge pi5_edge.launch.py
 ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 ```
 
+生产环境使用 systemd split 栈（`deploy/systemd/`），每个 ingress/fusion/TF 进程
+一个 unit，带重启预算与 `OnFailure` 告警；见
+[deploy/systemd/README.md](deploy/systemd/README.md)。unit 在 Pi 宿主机上执行
+`docker exec` 包装脚本，不新增设备或运动访问。
+
 部署、DDS、相机驱动与单设备所有者冲突见 [DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 实机腕部 TF 必须来自 `wrist_tf` 的总线实测关节，不能用厂商 `/joint_states`
 命令缓存；缺失 `camera_optical_measured` 时腕部观测会被丢弃。
@@ -203,7 +211,7 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 | 输出轨迹 | 1 条 confirmed，双视图融合，权重 0.21 / 0.79，phase FINE |
 | 真实模型 CPU 烟测 | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s（首帧），各 4 个框 |
 | 真实模型 GPU 烟测 | RTX 3060：Ultralytics 稳态 **9.0 ms（FP32）/ 7.4 ms（FP16）** 单图；ROS 节点平均 54.3 ms/帧 |
-| 单元测试 | 93 passed（当前 `main`） |
+| 单元测试 | 142 passed（当前 `main`，2026-11-30） |
 | colcon 构建 | 4 包通过（Jazzy 主机） |
 
 > 以上合成指标不是实机精度或延迟验证。真实模型烟测是**单图推理**，不代表
@@ -228,6 +236,8 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 | 外机位（ADR 0004） | 2026-11-24 已执行：`armpi-ext-cam.service` 停用；`armpi-rs-depth.service` 独占 D435i 并发布彩色 + 对齐深度；配置使用 `/camera/aligned_depth_to_color/image_raw` |
 | 对齐深度帧率 | 2026-11-25 重建镜像上彩色 ~6.5 Hz / 对齐深度 ~3.9 Hz（`jcheng-system` 部署验收） |
 | Split edge | 每相机独立 ingress + fusion，带 respawn；静态 run 4：外机位 134 + 腕部 226 条连续观测，cross-view 1.55 mm，融合 max/p95/final 2.14 / 1.64 / 1.96 mm；外机位 ingress 看门狗在第 25 s 重启，融合轨迹存活 |
+| systemd split 栈 | 每个进程一个 unit（2 ingress + fusion + 腕部/外机位 TF），`Restart=always`、10/300 s 重启预算与 `OnFailure` 告警；2026-11-25 已在机器人安装并观察；22 项静态部署测试 |
+| Advisor 客户端 | `sam3_advisor` 后端：`JUDGE` → 一个 `sam3:<prompt>` 框，`SKIP`/`NO_MASK` → 空，传输错误 → `DetectorError`；两帧实机 HTTP 烟测 0.961 / 0.973；**尚未部署**到管线，容量约 0.52 req/s |
 | 双视图 tag run 9 | 60 s 内 240 条外机位 + 195 条腕部观测；cross-view 3.37 mm；融合 p95 3.78 mm、final 1.19 mm、max 10.03 mm（26.2 s 处 12.4 mm 视图切换瞬态）；没有 67 mm 参考跳变 |
 | 重复性 run 10 | 外机位连续 60 s（267 条观测）；腕部深度读取器在 7.5 s 卡死（26 条观测）；完整双视图窗口**尚不可重复** |
 | D435i 深度恢复 | 深度缺失（`uvcvideo -71`）时重启 `armpi-rs-depth`，再 `reset-failed`/启动 ingress；见 [FAILURE_MODES.md](docs/FAILURE_MODES.md) |
@@ -245,6 +255,9 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 - **不信任厂商 `/joint_states` 做腕部几何**：它是命令缓存；`wrist_tf` 用总线
   实测关节 + URDF FK + 手眼发布 `camera_optical_measured`，读不到就不发布。
 - **模型权重不入库**：见 [MODEL_ITERATION.md](docs/MODEL_ITERATION.md) 与 [LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
+- **运行时不消费 `jcheng-interfaces`**：这是显式的 v0.2.0 契约豁免（2026-11-27），
+  不是采纳。仓库不导入任何 `jcheng_interfaces` 类型；`jcheng_perception_msgs`
+  仍为临时包，待消息提升到契约仓库时再加入 pin。
 
 ## 9. 参考与来源
 

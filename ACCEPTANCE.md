@@ -1,24 +1,28 @@
 # Acceptance report — jcheng-perception
 
-> Status: **inconclusive** as of 2026-11-26 for v0.1.0.
+> Status: **inconclusive** as of 2026-11-30 for v0.1.0.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: core/synthetic pipeline, Pi 5 build, wrist real data path, wrist TF,
 > single-pose table-plane geometry, the cross-machine YOLO detection path,
-> ADR 0004 aligned external depth, the split-edge ingress/fusion pipeline, one
-> 60 s dual-view tag run, the D435i depth-recovery procedure and the offline
-> ore-scene S0/S1 pipeline.
+> ADR 0004 aligned external depth, the split-edge ingress/fusion pipeline, the
+> systemd-managed split stack, one 60 s dual-view tag run, the D435i
+> depth-recovery procedure, the SAM3 + Qwen advisor client (offline + two-frame
+> HTTP smoke) and the offline ore-scene S0/S1 pipeline.
 > Synthetic and partial hardware gates pass, including one dual-view run. The
 > full dual-view window is not repeatable, multi-pose accuracy and motion
-> integration have not run, so this is not a metric perception acceptance.
+> integration have not run, and the advisor client is not deployed in the
+> pipeline, so this is not a metric perception acceptance.
 > No motion command was sent.
 
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (93 tests) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (142 tests, 2026-11-30) | `tests/` |
+| Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
-| ROS build (host) | `colcon build --packages-select ...` | L0 | pass (4 packages) | CI `ros-build` |
+| ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (4 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
+| ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
 | Synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass | 10 Hz, match 99%+ |
 | Pi 5 ARM64 build | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s) | `docs/HARDWARE_BRINGUP.md` |
 | Pi 5 synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass (6.2/6.3 Hz, 99.4%, 48 ms) | `docs/HARDWARE_BRINGUP.md` |
@@ -30,6 +34,9 @@
 | Split edge | per-camera ingress + fusion, static run 4 | L5 (single static run) | pass — cross-view 1.55 mm; fusion max/p95/final 2.14 / 1.64 / 1.96 mm | `evidence/hardware_20261124_split_edge/` |
 | Dual-view tag run 9 | two-view tag run, 60 s | L5 (single run) | pass — cross-view 3.37 mm; p95 3.78 mm; final 1.19 mm | `evidence/hardware_20261124_dualview/` |
 | Dual-view repeatability run 10 | repeat 60 s dual-view | L5 | inconclusive — wrist depth reader wedged at 7.5 s | `CHANGELOG.md` |
+| Systemd split stack | five units active, stop propagation, restart budget/alert | L5 (single install) | pass — installed on the robot 2026-11-25; 22 static tests | `deploy/systemd/README.md`; `tests/test_systemd_deploy.py` |
+| Advisor client (offline) | `pytest tests/test_detectors.py` with a fake transport | L1 | pass — JUDGE/SKIP/NO_MASK/error semantics | `docs/ADVISOR.md` |
+| Advisor client (live HTTP smoke) | two frames, laptop → Orin | L3 (smoke) | pass — 0.961 / 0.973 score; 3.39 / 2.24 s; **not deployed** | `docs/ADVISOR.md` |
 | D435i depth recovery | restart `armpi-rs-depth`, reset-failed ingress | L5 (recovery) | pass — documented recovery | `docs/FAILURE_MODES.md` §4.1 |
 | Ore scene S1 (offline) | `scripts/ore_scene.py` synthetic and public Mendeley baselines | L1–L3 | pass — synthetic/public baselines; real-ore accuracy Unverified | `evidence/ore_scene_s1_20261126/`; `docs/ORE_SCENE_S1.md` |
 | Multi-pose / motion accuracy | — | L5 | not run | — |
@@ -50,6 +57,8 @@
 | The split-edge pipeline isolates per-camera DDS participants and survives an ingress restart | L5 (static run) | run 4; `evidence/hardware_20261124_split_edge/` |
 | A single 60 s dual-view tag run produces metric observations from both views | L5 (single run) | run 9; `evidence/hardware_20261124_dualview/` |
 | A missing D435i depth stream is recoverable without moving the arm | L5 (recovery) | `docs/FAILURE_MODES.md` §4.1 |
+| The systemd split stack maps one process per unit, restarts always, budgets restarts and alerts on failure | L0 + L5 (single install) | `tests/test_systemd_deploy.py`; `deploy/systemd/README.md` |
+| The advisor client turns only a `JUDGE` reply into a box and treats `SKIP`/`NO_MASK` as empty | L1 + L3 (smoke) | `tests/test_detectors.py`; `docs/ADVISOR.md` |
 | No detector runs on the Pi 5 and no motion command is published | L0 | static tests; `docs/FAILURE_MODES.md` |
 
 ## 3. Not verified
@@ -65,7 +74,10 @@
 | 30-minute stability, CPU/temperature/memory | Not run | Long-run stability is unknown |
 | Domain isolation and telemetry mirroring | Not integrated with `jcheng-system` | Perception must not join the control domain |
 | Motion integration | Not started | Poses are advisory only |
-| Interface contract adoption | No runtime imports of `jcheng_interfaces`; the message package is provisional | Not part of the v0.2.0 contract; the pin is added at promotion |
+| Interface contract adoption | No runtime imports of `jcheng_interfaces`; the message package is provisional | Explicit v0.2.0 waiver (2026-11-27); the pin is added at promotion |
+| Advisor client deployment | Only offline tests and a two-frame HTTP smoke; the capacity run processed 36/120 (30%) at 1 Hz | Not usable as a production detector at the tested rate |
+| Jazzy GPU image | `deploy/Dockerfile.gpu` moved to the Jazzy base (2026-11-28); not rebuilt or GPU-verified | GPU runtime on the Jazzy image is unverified |
+| Systemd-stack long-run stability | Installed and observed; the longest idle window recorded is ~4.5 min | Longer stability is unknown |
 
 ## 4. Limitations
 
@@ -77,7 +89,13 @@
 - The current poses must not be used for motion; integration must pass
   `jcheng_safety` and `jcheng_motion`.
 - The repository does not consume the v0.2.0 interface contract at runtime; this
-  is an explicit waiver recorded in the ecosystem acceptance, not an adoption.
+  is an explicit v0.2.0 waiver recorded in the ecosystem acceptance, not an
+  adoption.
+- The systemd split stack was installed and observed on the robot on
+  2026-11-25; the 22 deploy tests are static checks, not a runtime gate.
+- The advisor client is not part of the running pipeline; its two-frame HTTP
+  smoke validates the client/service handshake only, not detection quality or
+  sustained throughput.
 - A container restart can leave the D435i depth unit closed; the recovered
   procedure restarts `armpi-rs-depth` and the ingress.
 - Model weights and third-party runtimes carry their own licenses.
@@ -86,7 +104,7 @@
 
 | Role | Name | Date |
 |---|---|---|
-| Operator | JerichoCheng | 2026-11-26 |
+| Operator | JerichoCheng | 2026-11-30 |
 | Reviewer | pending | — |
 
 ## 6. Machine-readable report

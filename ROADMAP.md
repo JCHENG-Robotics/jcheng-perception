@@ -1,9 +1,11 @@
 # jcheng-perception roadmap
 
-> Status: **v0.1.0** as of 2026-11-25. Synthetic, Pi 5, wrist-data-path,
-> ADR 0004 aligned-depth, split-edge and a single dual-view tag run are
-> verified; repeatable dual-view, multi-pose accuracy and motion integration
-> are not.
+> Status: **v0.1.0** as of 2026-11-30. Synthetic, Pi 5, wrist-data-path,
+> ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
+> dual-view tag run are verified; the host/GPU path defaults to Jazzy and the
+> Pi edge stays on Humble. The SAM3 + Qwen advisor client is offline- and
+> live-smoke-tested but not deployed. Repeatable dual-view, multi-pose accuracy
+> and motion integration are not verified.
 
 ## Current state
 
@@ -20,6 +22,10 @@
 | Dual-view tag run 9 | Complete, single run (2026-11-24) | 240 external + 195 wrist observations / 60 s; cross-view 3.37 mm; fused p95 3.78 / final 1.19 mm; `evidence/hardware_20261124_dualview/` |
 | Dual-view repeatability | In progress | Run 10 wrist depth reader wedged at 7.5 s; full 60 s window not repeatable |
 | D435i depth-missing recovery | Documented (2026-11-25) | `docs/FAILURE_MODES.md` §4.1 |
+| Systemd split stack (2 ingress + fusion + TF units) | Complete (installed 2026-11-25; static deploy tests 2026-11-30) | `deploy/systemd/`; `tests/test_systemd_deploy.py` (22 tests) |
+| Jazzy host/GPU default, Humble Pi edge | Complete (2026-11-28) | CI `ros-build-jazzy`, `ros-build-humble-edge`; `deploy/Dockerfile.gpu` |
+| SAM3 + Qwen advisor client | Complete offline + two-frame HTTP smoke (2026-11-26); **not deployed** | `docs/ADVISOR.md`; capacity ~0.52 req/s, p50 4.44 s |
+| `jcheng-interfaces` v0.2.0 runtime adoption | Explicit waiver (2026-11-27) | No `jcheng_interfaces` imports; provisional message package |
 | Multi-pose and moving-target accuracy | Not started | — |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
@@ -58,7 +64,7 @@ above and adds no DDS, device, depth or motion path.
 | Stage | Scope | State | Exit criterion / evidence |
 |---|---|---|---|
 | S0 | Research, architecture, scene representation, interface design | Complete (2026-11-26) | Five Chinese design docs + S1 report; no contract change |
-| S1 | Offline ore instance segmentation baseline | Complete, offline (2026-11-26) | 92 tests; selftest; synthetic AP50 0.368; public 40_70mm AP50 0.043 (domain-gap baseline) |
+| S1 | Offline ore instance segmentation baseline | Complete, offline (2026-11-26) | 93 tests at S1 (142 on current main); selftest; synthetic AP50 0.368; public 40_70mm AP50 0.043 (domain-gap baseline) |
 | S1.5 | SAM 2 / MobileSAM comparison on 6 GB | Planned | License/VRAM/AP parity; no weights in git |
 | S2 | Visible 3D geometry (depth + TF) | Planned | Depth alignment + geometry repeatability; thresholds TBD by Board |
 | S3 | Scene graph / scene state v2 | Planned | Evidence-backed relations, schema v2, density-safe runtime |
@@ -82,7 +88,7 @@ Start here: [`docs/ORE_SCENE_S1.md`](docs/ORE_SCENE_S1.md), then
 
 ## Dependencies
 
-- `jcheng-interfaces`: **not consumed at runtime yet** (explicit waiver,
+- `jcheng-interfaces`: **not consumed at runtime yet** (explicit v0.2.0 waiver,
   2026-11-27). The repository imports no `jcheng_interfaces` types; the
   perception message package is provisional and will be promoted to the contract
   repository. Add the pin when that promotion happens.
