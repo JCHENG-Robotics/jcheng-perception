@@ -108,7 +108,13 @@ total board-plane variation was about 2°, producing `fx=546.5 / fy=1033.5`
 The board was placed flat with its **centre on the arm/camera centreline**;
 its A inner corner is at cell `y=-85 mm`, B at `y=-68 mm`, C at `(342,-85) mm`
 (the original A/B/C y=0/17 mm were board-edge coordinates; the board centre is
-85 mm from that edge). The top-camera bracket is **directly in front of the
+85 mm from that edge). The inner-grid centre is therefore
+`(0.3845, 0, 0.009)` m: A plus 85 mm along the long (+y) axis and 59.5 mm
+along the short (+x) axis. An earlier `centre_cell_m` of 0.41 m mixed the
+long-axis offset into x; it is corrected in `top_extrinsic_result.json` and
+`summary.json`. Re-solving the accepted image with
+`scripts/cell_target.py` measures `(0.3846, 0.0038, 0.009)` at 0.113 px RMS.
+The top-camera bracket is **directly in front of the
 arm with no lateral offset**, so the camera y is recorded as 0; PnP gives
 `y=-3.7 mm`.
 

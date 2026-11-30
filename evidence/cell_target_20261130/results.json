@@ -1,0 +1,69 @@
+{
+  "bundle": "cell_target_20261130",
+  "date": "2026-11-30",
+  "kind": "cell_target_validation",
+  "hardware_claimed": true,
+  "motion": "none; camera-only run, no arm command",
+  "tool": "scripts/cell_target.py",
+  "registry": "config/cell_piper_x.yaml",
+  "calibration_ids": {
+    "cell": "cell_piper_x_20261130",
+    "cell_to_base": "calib_cell_to_base_20261130",
+    "cell_to_top": "calib_cell_to_top_20261130",
+    "top_intrinsics": "calib_piper_top_20261130"
+  },
+  "camera": {
+    "role": "top",
+    "model": "Orbbec Gemini 335L",
+    "serial": "CP2C8630023G",
+    "device": "/dev/video6",
+    "resolution": [640, 480],
+    "format": "MJPG"
+  },
+  "board": {
+    "inner_corners": [11, 8],
+    "square_m": 0.017,
+    "centre_cell_m": [0.3845, 0.0, 0.009]
+  },
+  "runs": [
+    {
+      "mode": "offline",
+      "image": "top_flat_extrinsic2.png",
+      "source": "Orin ~/Areas/robotics-lab/cell_frame_20261130/",
+      "samples": 1,
+      "center_m": [0.3846, 0.0038, 0.0090],
+      "reprojection_rms_px": 0.113
+    },
+    {
+      "mode": "offline",
+      "image": "top_now_20261130.png",
+      "source": "Orin ~/Areas/robotics-lab/cell_frame_20261130/",
+      "samples": 1,
+      "center_m": [0.4610, -0.0039, 0.0150],
+      "reprojection_rms_px": 0.765
+    },
+    {
+      "mode": "live",
+      "device": "/dev/video6",
+      "frames": 10,
+      "center_m": [0.4610, -0.0038, 0.0150],
+      "spread_p95_mm": 0.087,
+      "spread_max_mm": 0.114,
+      "reprojection_rms_px": 0.761
+    }
+  ],
+  "move_check": {
+    "from_x_m": 0.3845,
+    "to_x_m": 0.4610,
+    "distance_x_mm": 76.5,
+    "independent_reference": "2026-11-30 hand-eye session top PnP, board centre cell x=0.4595 m",
+    "agreement_with_reference_mm": 1.5,
+    "gate_mm": 5.0,
+    "result": "pass"
+  },
+  "notes": [
+    "The live frames are near-identical, so the spread is a repeatability floor, not an independent-sample estimate.",
+    "The moved board sits at cell z=15 mm (about 6 mm above the 9 mm board face of the extrinsic image); the board was repositioned by hand and likely rests on a small object. The x/y centre still matches the independent measurement.",
+    "The recorded board.centre_cell_m was corrected from 0.41 to 0.3845 m; see the calibration evidence README and tests/test_cell_evidence.py."
+  ]
+}

@@ -169,6 +169,21 @@ def test_replaying_the_registry_reproduces_the_leave_one_out_worst_point():
     assert worst_mm == pytest.approx(recorded, abs=0.01)
 
 
+def test_board_centre_matches_the_recorded_grid_geometry():
+    """The metadata centre is derivable from A, the axes and the grid size."""
+    board = _evidence('top_extrinsic_result.json')['board']
+    half_long = (board['inner_corners'][0] - 1) / 2.0 * board['square_m']
+    half_short = (board['inner_corners'][1] - 1) / 2.0 * board['square_m']
+    expected = (
+        np.array(board['A_cell_m'])
+        + half_long * np.array(board['u_long_cell'])
+        + half_short * np.array(board['v_short_cell'])
+    )
+    assert np.allclose(board['centre_cell_m'], expected, atol=1e-9)
+    summary_board = _evidence('summary.json')['board']
+    assert np.allclose(summary_board['centre_cell_m'], expected, atol=1e-9)
+
+
 def test_top_extrinsic_matches_the_evidence():
     """The registered top extrinsic is the measured matrix, not a stale edit."""
     cell = _registry()
