@@ -7,12 +7,18 @@
 > ADR 0004 aligned external depth, the split-edge ingress/fusion pipeline, the
 > systemd-managed split stack, one 60 s dual-view tag run, the D435i
 > depth-recovery procedure, the SAM3 + Qwen advisor client (offline + two-frame
-> HTTP smoke) and the offline ore-scene S0/S1 pipeline.
-> Synthetic and partial hardware gates pass, including one dual-view run. The
-> full dual-view window is not repeatable, multi-pose accuracy and motion
-> integration have not run, and the advisor client is not deployed in the
-> pipeline, so this is not a metric perception acceptance.
-> No motion command was sent.
+> HTTP smoke), the fixed PiPER X cell frame/TCP/top-camera/wrist calibration,
+> the top-camera planar cell-target solver, the domain-42 uplink relay and the
+> offline ore-scene S0/S1 pipeline.
+> Synthetic and partial hardware gates pass, including one dual-view run and a
+> single-board cell-target move check. The full dual-view window is not
+> repeatable, the cell frame misses its proposed 5 mm hold-out gate, multi-pose
+> accuracy and motion integration have not run, and the advisor client and
+> relay are not deployed in the pipeline, so this is not a metric perception
+> acceptance.
+> No motion command was sent by this repository; the wrist hand-eye used a
+> supervised adapter trajectory, and the cell/TCP/top-camera work was
+> hand-guided in teach mode.
 
 ## 1. Gates
 
@@ -21,6 +27,11 @@
 | Unit tests | `python3 -m pytest tests -q` | L1 | pass (197 tests, 2026-11-30) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
+| Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |
+| Cell frame measurement | `python3 scripts/cell_frame.py validate` + `fit-touch` on the 4-point bundle | L5 (single session) | **partially verified** — fit RMS 4.7 mm, in-sample max 6.19 mm, leave-one-out max 8.83 mm; the proposed 5 mm gate is missed | `config/cell_piper_x.yaml`; `evidence/calibration_20261130_cell_frame/README.md` |
+| Top-camera extrinsic/intrinsics | chessboard PnP, one flat pose | L5 (single pose) | **partially verified** — 0.204 px reprojection, 0.293 mm board-plane RMS, 0.577 mm held-out max; intrinsics RMS 0.164 px | `evidence/calibration_20261130_cell_frame/top_*_result.json` |
+| Wrist intrinsics and hand-eye | 36-board-view intrinsics + TSAI 7-waypoint adapter trajectory | L5 (single session) | **partially verified** — intrinsics RMS 0.117 px; hand-eye 3.12 mm max / 1.28 mm RMS spread, 0.54°; measured optical axis 25.5° | `evidence/calibration_20261130_cell_frame/wrist_intrinsics_result.json`, `handeye_result.json` |
+| Planar cell target | `python3 scripts/cell_target.py --image ...` + 10-frame live run | L5 (single board, static) | pass — 1.5 mm vs independent top PnP (5 mm gate); live p95 0.087 mm repeatability floor | `evidence/cell_target_20261130/` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
 | ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
@@ -60,6 +71,9 @@
 | A missing D435i depth stream is recoverable without moving the arm | L5 (recovery) | `docs/FAILURE_MODES.md` §4.1 |
 | The systemd split stack maps one process per unit, restarts always, budgets restarts and alerts on failure | L0 + L5 (single install) | `tests/test_systemd_deploy.py`; `deploy/systemd/README.md` |
 | The uplink relay copies compressed frames from domain 0 to domain 42 with the capture stamp unchanged | L1 (local Jazzy, domain 91 -> 42) | `docs/RELAY.md`; `ros2_ws/src/jcheng_perception_relay/test/test_relay_node.py` |
+| The cell registry validates measured edges, composes `cell -> base_link -> top_optical/tcp_left`, and refuses an unmeasured template | L1 | `tests/test_cell_frame.py`; `config/cell_piper_x.yaml` |
+| The cell frame, TCP, top-camera extrinsic/intrinsics and wrist intrinsics/hand-eye are recorded from the 2026-11-30 session | L5 (single session, partially verified) | `evidence/calibration_20261130_cell_frame/`; `config/cell_piper_x.yaml` |
+| The top-camera planar solver reports the board centre in the cell frame within 1.5 mm of an independent measurement after a 76.5 mm move | L5 (single board, static) | `evidence/cell_target_20261130/results.json` |
 | The advisor client turns only a `JUDGE` reply into a box and treats `SKIP`/`NO_MASK` as empty | L1 + L3 (smoke) | `tests/test_detectors.py`; `docs/ADVISOR.md` |
 | No detector runs on the Pi 5 and no motion command is published | L0 | static tests; `docs/FAILURE_MODES.md` |
 
@@ -75,6 +89,9 @@
 | GPU loss → COASTING → LOST timing | Not measured on hardware | Degradation timing is unknown |
 | 30-minute stability, CPU/temperature/memory | Not run | Long-run stability is unknown |
 | Domain isolation and telemetry mirroring | Not integrated with `jcheng-system` | Perception must not join the control domain |
+| Fixed-cell absolute accuracy | The cell frame misses the proposed 5 mm hold-out gate (8.83 mm); the wrist hand-eye absolute translation is not cross-validated and the board moved between sessions | The cell/wrist poses are not a metrology claim |
+| TCP / gripper geometry | The physical gripper is not the URDF `piper_x_with_gripper`; the 150 mm offset is measured but `Unverified` | Grasp planning cannot rely on the URDF TCP |
+| Relay deployment | Local Jazzy two-context tests only; real Pi/laptop topology, CycloneDDS discovery and a systemd unit are not deployed | Domain-42 consumers are not yet fed by the real cell |
 | Motion integration | Not started | Poses are advisory only |
 | Interface contract adoption | No runtime imports of `jcheng_interfaces`; the message package is provisional | Explicit v0.2.0 waiver (2026-11-27); the pin is added at promotion |
 | Advisor client deployment | Only offline tests and a two-frame HTTP smoke; the capacity run processed 36/120 (30%) at 1 Hz | Not usable as a production detector at the tested rate |

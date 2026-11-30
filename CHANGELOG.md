@@ -8,6 +8,18 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Planar cell-target solver (2026-11-30): new ROS-free
+  `jcheng_perception_core.target_pose` and `scripts/cell_target.py` report an
+  11x8 / 17 mm chessboard centre in the `cell` frame from the top camera,
+  using `config/cell_piper_x.yaml` and the measured top intrinsics/extrinsics.
+  Two recorded images place the board 76.5 mm apart in x and the moved board
+  agrees with the independent top-camera PnP to **1.5 mm** (5 mm gate); a
+  10-frame live run repeats to p95 0.087 mm, which is a static repeatability
+  floor, not an independent-sample estimate. The recorded
+  `board.centre_cell_m` was corrected from 0.41 m to 0.3845 m (the 85 mm
+  long-axis offset had been mixed into x) and `tests/test_cell_evidence.py`
+  now derives the centre from the recorded geometry. Evidence:
+  `evidence/cell_target_20261130/`. No arm command was sent.
 - Domain-42 uplink relay (2026-11-30): new ROS-free
   `jcheng_perception_core.relay` config parser and the `jcheng_perception_relay`
   Jazzy package (`uplink_relay`), which copies
@@ -45,7 +57,8 @@ their original narrative order.
   no lateral offset, so `T_cell_cam` y=0 (PnP -3.7 mm); the rotation and
   residuals are unchanged. The wrist camera is at the wrist, nominally 30°
   down; its hand-eye was still uncalibrated at this point (calibrated later,
-  see above; measured 25.5°). Records now use `ckw@192.168.5.31:22`.
+  see above; measured 25.5°). Records now name the Orin capture host by role;
+  no account or address is recorded in the tree.
 - Wrist camera intrinsics (2026-11-30): 36 accepted views of the 11x8 / 17 mm
   board on the Gemini 305 `CV2F861000LH` (`/dev/video14`, 640x480 MJPG);
   `fx=369.732 / fy=369.880`, reprojection RMS 0.117 px, and free/fixed-

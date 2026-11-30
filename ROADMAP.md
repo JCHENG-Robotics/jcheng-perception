@@ -3,9 +3,12 @@
 > Status: **v0.1.0** as of 2026-11-30. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
 > dual-view tag run are verified; the host/GPU path defaults to Jazzy and the
-> Pi edge stays on Humble. The SAM3 + Qwen advisor client is offline- and
-> live-smoke-tested but not deployed. Repeatable dual-view, multi-pose accuracy
-> and motion integration are not verified.
+> Pi edge stays on Humble. The fixed PiPER X cell frame, TCP, top-camera
+> extrinsic and wrist hand-eye are recorded but only **Partially verified**,
+> and the planar cell-target solver passes its move check. The SAM3 + Qwen
+> advisor client and the domain-42 uplink relay are offline/local-only and not
+> deployed. Repeatable dual-view, multi-pose accuracy and motion integration are
+> not verified.
 
 ## Current state
 
@@ -27,6 +30,11 @@
 | SAM3 + Qwen advisor client | Complete offline + two-frame HTTP smoke (2026-11-26); **not deployed** | `docs/ADVISOR.md`; capacity ~0.52 req/s, p50 4.44 s |
 | `jcheng-interfaces` v0.2.0 runtime adoption | Explicit waiver (2026-11-27) | No `jcheng_interfaces` imports; provisional message package |
 | Multi-pose and moving-target accuracy | Not started | — |
+| Fixed-cell registry and measured cell frame | Partially verified (2026-11-30): 4 touch points, fit RMS 4.7 mm, leave-one-out max 8.83 mm (5 mm gate missed) | `config/cell_piper_x.yaml`; `docs/CELL_FRAME.md`; `evidence/calibration_20261130_cell_frame/` |
+| Top-camera extrinsic and intrinsics | Partially verified (2026-11-30): PnP RMS 0.204 px, board-plane RMS 0.293 mm, held-out max 0.577 mm | `evidence/calibration_20261130_cell_frame/top_extrinsic_result.json`, `top_intrinsics_result.json` |
+| Wrist intrinsics and hand-eye | Partially verified (2026-11-30): intrinsics RMS 0.117 px; TSAI 3.12 mm max / 1.28 mm RMS spread, 25.5° measured optical axis | `evidence/calibration_20261130_cell_frame/wrist_intrinsics_result.json`, `handeye_result.json` |
+| TCP offset | Measured 150 mm flange-to-fingertip, **Unverified** (non-URDF gripper) | `config/cell_piper_x.yaml`; `evidence/calibration_20261130_cell_frame/` |
+| Planar cell-target solver (top camera) | Complete, single-board validation (2026-11-30): 1.5 mm vs independent top PnP; static repeatability floor | `scripts/cell_target.py`; `evidence/cell_target_20261130/` |
 | Domain-42 uplink relay (camera copy) | Complete, local Jazzy only (2026-11-30) | `docs/RELAY.md`; 7 config + 3 two-context tests; real Pi/laptop topology Unverified |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
@@ -56,6 +64,12 @@
    several arm poses before any motion integration.
 3. **M6 — motion integration.** Route the advisory pose through
    `jcheng_safety`/`jcheng_motion`; this repository never commands motion.
+4. **Close the fixed-cell calibration.** The 2026-11-30 cell frame misses the
+   proposed 5 mm hold-out gate (8.83 mm leave-one-out max), so re-measure with
+   more touch points or have the operator accept a documented threshold. The
+   cell-target solver needs a fresh board move for an independent sample, and
+   the uplink relay needs the real Pi/laptop topology plus a systemd unit
+   before it can be called deployed.
 
 ## Ore scene understanding track
 
