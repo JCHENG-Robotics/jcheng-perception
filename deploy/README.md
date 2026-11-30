@@ -1,23 +1,22 @@
-# Perception GPU node in Docker (laptop)
+# Perception GPU node in Docker (laptop / Orin)
 
-> Status: **built, GPU-verified and hardware-smoke-tested on 2026-11-25.**
-> Image `jcheng-perception-gpu:latest` (14.5 GB) runs with `--gpus all`:
-> torch 2.9.1+cu128 reports CUDA 12.8 with `cuda_available()`, `cv2` is the
-> apt 4.5.4 build with ArUco, and `jcheng_perception_{msgs,core,gpu}` build in
-> `/workspace/tag_ws`. Against the live robot the tag backend ran at
-> 2.94/2.69 ms and a stock `yolov8n.pt` at 8.46/8.80 ms on the RTX 3060, with
-> the edge reporting `gpu_alive=true` for both; see
-> `evidence/hardware_20261125_gpu_image/`. The production wrist pose model is
-> still absent, so the YOLO run is an infrastructure check, not an accuracy
-> one. The tag/ArUco path also still runs in `armpi-humble-moveit`.
+> Status: **Jazzy Dockerfile prepared, not rebuilt or GPU-verified.** The host
+> has driver 595.99.02 but no `nvidia-container-toolkit`, so
+> `docker run --gpus all` is unavailable and installing the toolkit needs the
+> user's sudo password. The local `jcheng-perception-gpu:latest` image is still
+> the old Humble build; rebuild it from this Dockerfile before use.
+> The 2026-11-25 Humble image build and GPU smoke (see
+> `evidence/hardware_20261125_gpu_image/`) verified the tag/YOLO infrastructure
+> on the laptop, not this Jazzy file.
 
 ## Why
 
 The production GPU config (`config/gpu.yaml`) uses `backend: ultralytics`.
-Until now that node ran from the host `~/.venvs/jcheng-perception-gpu` under
-Jazzy, so the laptop and the Pi edge were on different ROS 2 distributions.
-The 2026-11-24 same-distro runs moved the ArUco/tag path into Humble and
-removed that cross-distro link; this image does the same for YOLO.
+The GPU node runs on the laptop/Orin with ROS 2 Jazzy, matching the host
+toolchain, so this image is Jazzy and no longer needs a separate host venv.
+The Pi 5 edge remains ROS 2 Humble inside the vendor container, so the
+edge↔GPU link is cross-distro again; see `docs/FAILURE_MODES.md` for the
+CycloneDDS caveat.
 
 ## Host prerequisite (once, needs sudo)
 
@@ -42,7 +41,7 @@ sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml
 Installed on this laptop on 2026-11-25 (toolkit 1.20.2). Verify:
 
 ```bash
-docker run --rm --gpus all nvidia/cuda:12.8.0-base-ubuntu22.04 nvidia-smi
+docker run --rm --gpus all nvidia/cuda:12.8.0-base-ubuntu24.04 nvidia-smi
 ```
 
 Driver 595.99.02 supports the CUDA 12.8 wheels this image installs.
@@ -55,13 +54,14 @@ From the repository root:
 docker build -f deploy/Dockerfile.gpu -t jcheng-perception-gpu:latest deploy
 ```
 
-The built image is 14.5 GB. The first build downloads several GB of CUDA
-wheels; `PIP_INDEX_URL` (default: the Tsinghua PyPI mirror) can be overridden
-with `--build-arg`. The image does **not** install `opencv-python` — the apt
-`python3-opencv` 4.5.4 build carries ArUco, and both the tag and YOLO backends
-must use it. `torch` is the PyPI 2.9.1 Linux wheel, which bundles CUDA 12.8.
+The first build downloads several GB (torch + CUDA wheels); `PIP_INDEX_URL`
+(default: the Tsinghua PyPI mirror) can be overridden with `--build-arg`. The
+2026-11-25 Humble image is 14.5 GB; the verified host venv is 6.8 GB. The image
+does **not** install `opencv-python` — the apt `python3-opencv` build carries
+ArUco, and both the tag and YOLO backends must use it. `torch` is the PyPI
+2.9.1 Linux wheel, which bundles CUDA 12.8.
 
-## Build the Humble workspace
+## Build the Jazzy workspace
 
 The same workspace layout as the tag run:
 
@@ -77,7 +77,7 @@ docker run -d --name jcheng-perception-gpu --network host --gpus all \
 
 # symlink the three packages into /workspace/tag_ws/src, then:
 docker exec jcheng-perception-gpu bash -lc \
-  'source /opt/ros/humble/setup.bash && cd /workspace/tag_ws && \
+  'source /opt/ros/jazzy/setup.bash && cd /workspace/tag_ws && \
    colcon build --symlink-install \
      --packages-select jcheng_perception_msgs jcheng_perception_core jcheng_perception_gpu'
 ```
@@ -110,7 +110,7 @@ its process when the driver returns.
 
 ```bash
 docker exec jcheng-perception-gpu bash -lc \
-  'source /opt/ros/humble/setup.bash && source /workspace/tag_ws/install/setup.bash && \
+  'source /opt/ros/jazzy/setup.bash && source /workspace/tag_ws/install/setup.bash && \
    ros2 launch jcheng_perception_gpu laptop_gpu.launch.py \
      gpu_config:=/repo/ros2_ws/src/jcheng_perception_gpu/config/gpu.yaml \
      python_executable:=/opt/jcheng/venv/bin/python'
@@ -139,11 +139,17 @@ docker exec jcheng-perception-gpu bash -lc \
 
 ## Limits
 
-- The hardware smoke used a stock `yolov8n.pt`, not the production
-  `ext_yolov8n.pt` / `wrist_grasp_pose.pt`. Both runs were perception-only;
-  nothing on the arm, base or gripper was commanded.
-- The image inherits the plain `ros:humble-ros-base` tools; it does not include
+- Nothing here has been run on hardware yet; the Jazzy image has not been
+  rebuilt or GPU-verified.
+- The 2026-11-25 Humble-image smoke used a stock `yolov8n.pt`, not the
+  production `ext_yolov8n.pt` / `wrist_grasp_pose.pt`; both runs were
+  perception-only and nothing on the arm, base or gripper was commanded. It
+  does not validate this Jazzy Dockerfile.
+- The image inherits the plain `ros:jazzy-ros-base` tools; it does not include
   MoveIt, so it cannot replace `armpi-humble-moveit` for the arm.
+- The Pi 5 edge is still Humble. Cross-distro CycloneDDS (`invalid data size`
+  warnings, reader wedge) is a known risk; prefer keeping both ends on the same
+  distro where possible.
 - `--network host` is required for the wired CycloneDDS configuration; the
   container must not be started while another GPU node is publishing the same
   detection topics.

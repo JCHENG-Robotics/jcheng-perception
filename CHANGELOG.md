@@ -91,6 +91,55 @@ their original narrative order.
   external ingress hit the real 10/300 start limit at 10:08:46 and wrote the
   alert (next boot: 9 restarts in 25 min), confirming the budget/alert on a
   real ingress. The laptop GPU node was restarted manually (not yet managed).
+- Ore-scene platform pivot (2026-11-28): the ore-scene documents record that the
+  ArmPi Ultra platform is `Frozen`; S2, S4, S5, S6 and S8 are re-scoped to the
+  PiPER X fixed cell, while S0, S1, S1.5, S3 and S7 stay platform-agnostic. The
+  5-DoF S6 assumption is marked ArmPi-specific and must be re-derived for six
+  joints. No code, experiment, evidence or claim changes.
+- Jazzy default for the host/GPU path (2026-11-28): CI builds all packages in
+  `ros:jazzy-ros-base` and keeps a separate Humble build for the Pi edge;
+  `deploy/Dockerfile.gpu` now uses the Jazzy base. The Pi 5 edge remains Humble.
+  The Jazzy GPU image has not been rebuilt or GPU-verified.
+- SAM3 + Qwen advisory detector client (2026-11-26): new `sam3_advisor`
+  backend in `jcheng_perception_gpu` that sends a captured frame as base64
+  JPEG to the Orin advisory HTTP service and turns only a `JUDGE` reply into a
+  `sam3:<prompt>` box. `SKIP`/`NO_MASK` are empty results; transport/protocol
+  errors raise `DetectorError`, so the existing camera worker counts a failed
+  frame and publishes no fabricated box. Uses the existing bounded queue and
+  capture-timestamp contract; no device, DDS domain, depth/TF or motion change.
+  Offline unit tests with a fake transport (26 detector tests total) plus a
+  two-frame live HTTP smoke over the laptop -> Orin Wi-Fi path (front
+  `green soda bottle` score 0.961 in 3.39 s; wrist `bottle` score 0.973 in
+  2.24 s). Capacity, 2026-11-27: two cameras at 1 Hz with queue depth 2
+  processed only 36/120 (30%) at 0.519 requests/s, p50 4.44 s — plan
+  ≤0.2–0.3 Hz per camera or one camera. Deployment in the running perception
+  pipeline and hardware validation remain **Unverified**. Docs:
+  `docs/ADVISOR.md`.
+- Ore scene understanding S0/S1 (2026-11-26): new ROS-free
+  `jcheng_perception_scene` package (Ament Python) with a deterministic
+  synthetic ore-pile generator, COCO polygon adapter, classical
+  watershed/connected-component backends, versioned `jcheng.scene_state.v1`
+  records, 2-D adjacency evidence, mask AP/PR/count/latency evaluation and a
+  seven-command CLI (`scripts/ore_scene.py`). 16 new tests; 93 total pass;
+  selftest covers empty scenes, truncated images and overlapping masks.
+  Synthetic test (seed 20261127, 39 scenes / 600 GT): mask AP50 0.368,
+  AP50-95 0.211, count MAE 6.51, latency P50 14.4 ms at 640x480. Public
+  Mendeley `40_70mm` held-out (8 images / 9,208 GT, CC BY 4.0): AP50 0.043,
+  count MAE 793.5 — reported as a domain-gap baseline, not an acceptance
+  result. Real-ore accuracy is **Unverified**. No DDS, device, depth, motion,
+  model weight or `jcheng-interfaces` change. Evidence:
+  `evidence/ore_scene_s1_20261126/`; design: `docs/ORE_SCENE_*.md`,
+  `docs/SCENE_REPRESENTATION.md`.
+- D435i depth-missing recovery (2026-11-25): a container restart can leave the
+  depth unit closed (`uvcvideo -71`) while colour still streams, so the ingress
+  exits on `depth=0` until the systemd start limit. Recovery: restart
+  `armpi-rs-depth` (its IR warm-up retries), then `reset-failed` and start
+  `jcheng-perception-ingress@d435i_ext`. Documented in
+  `docs/FAILURE_MODES.md` §4.1; no motion.
+- ADR 0004 executed on the robot (2026-11-24): `armpi-ext-cam.service` disabled;
+  `armpi-rs-depth.service` now publishes colour plus aligned depth, and the
+  config uses `/camera/aligned_depth_to_color/image_raw`. This retires the
+  unaligned split UVC/depth topology.
 - Split edge for DDS reader isolation: `perception_edge` gained
   `camera_filter`, `publish_targets`, `publish_status` and an ingress watchdog;
   new `perception_fusion` subscribes to the per-camera observation topics and
@@ -118,7 +167,7 @@ their original narrative order.
   the external colour topic with Fast DDS while the camera and edge use
   CycloneDDS; large image samples across RMWs wedged the edge's external RGB
   reader. The run script and `/etc/armpi-gateway/gateway.env` now force
-  CycloneDDS (backups in `/home/pi/armpi-gateway-rwm-20261124/`). The 8766
+  CycloneDDS (backups in `/home/<user>/armpi-gateway-rwm-20261124/`). The 8766
   motion gateway was an orphan PPID-0 process still consuming the wrist
   pointcloud and blocking Aurora depth; killing it recovered the wrist depth
   reader. Run 9 then delivered the **dual-view** result: 240 external + 195

@@ -1,5 +1,7 @@
 # JCHENG Perception
 
+**English** | [简体中文](README.zh-CN.md)
+
 **Distributed robot perception (design D).** The Raspberry Pi 5 acquires images,
 decodes depth, maintains TF, keeps timestamp-indexed rings, back-projects 3D
 points, associates targets and runs the Kalman fusion; the laptop GPU runs two
@@ -8,14 +10,21 @@ with the **capture timestamp**, the Pi 5 matches depth and TF by that timestamp,
 weights the two views by distance-dependent variance, and publishes one fused
 target pose for the arm planner.
 
-> Status: **Experimental** — v0.1.0 as of 2026-11-24: code, offline simulation,
+> Status: **Experimental** — v0.1.0 as of 2026-11-26: code, offline simulation,
 > single-host synthetic, Pi 5 ARM64 synthetic, the wrist real-camera data path,
-> bus-measured wrist TF with a single static-pose table-plane check, and the
-> cross-machine external-camera real-YOLO detection path are verified.
-> Multi-pose accuracy, aligned depth and motion integration are not.
+> bus-measured wrist TF, the single static-pose table-plane check, the
+> cross-machine YOLO detection path, the ADR 0004 aligned external camera, the
+> split-edge ingress/fusion pipeline, a single 60 s dual-view tag run and the
+> offline ore-scene S1 pipeline are verified. Multi-pose accuracy, a repeatable
+> full dual-view window, real-ore accuracy and motion integration are not.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
-> English canonical; see [README.zh-CN.md](README.zh-CN.md) for the Chinese translation.
+> **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free
+> `jcheng_perception_scene` submodule adds instance masks, a versioned scene
+> state, a reproducible CLI and mask-AP evaluation. Synthetic pipeline metrics
+> are verified; real-ore accuracy is **Unverified**. No DDS, device, depth or
+> motion path is added. See [docs/ORE_SCENE_S1.md](docs/ORE_SCENE_S1.md).
+> English canonical; the Chinese README is a translation.
 
 ---
 
@@ -91,7 +100,9 @@ jcheng-perception/
 │   ├── gpu_onnx.example.yaml     # ONNX Runtime CPU
 │   ├── gpu_openvino.example.yaml # OpenVINO IR CPU
 │   ├── gpu_tag.yaml              # AprilTag reference-point mode
-│   └── gpu_shadow.example.yaml   # shadow-model template
+│   ├── gpu_shadow.example.yaml   # shadow-model template
+│   ├── ore_scene.yaml            # offline ore S1 (synthetic defaults)
+│   └── ore_scene_public_40_70mm.yaml  # offline ore S1 (public 5 MP profile)
 ├── docs/
 │   ├── ARCHITECTURE.md           # node roles, processes/threads, data flow
 │   ├── TOPICS.md                 # topics/QoS/field semantics
@@ -102,18 +113,26 @@ jcheng-perception/
 │   ├── CALIBRATION.md            # reuse / update calibration
 │   ├── FAILURE_MODES.md          # faults and degradation
 │   ├── EVIDENCE.md               # verification record for this version
+│   ├── ORE_SCENE_RESEARCH.md     # ore scene research (Chinese)
+│   ├── ORE_SCENE_UNDERSTANDING.md# architecture/module boundaries (Chinese)
+│   ├── ORE_SCENE_ROADMAP.md      # S0-S8 roadmap (Chinese)
+│   ├── SCENE_REPRESENTATION.md   # scene state v1 design (Chinese)
+│   ├── ORE_SCENE_EVALUATION.md   # evaluation protocol (Chinese)
+│   ├── ORE_SCENE_S1.md           # S1 validation report (Chinese)
 │   └── adr/
 ├── deploy/systemd/               # split-stack systemd units for the Pi host
 ├── ros2_ws/src/
 │   ├── jcheng_perception_msgs/   # provisional IDL (M2 promotes to jcheng-interfaces)
 │   ├── jcheng_perception_core/   # pure Python, no ROS dependency
 │   ├── jcheng_perception_edge/   # Pi 5 node + synthetic scene + wrist_tf
-│   └── jcheng_perception_gpu/    # laptop GPU detector node
+│   ├── jcheng_perception_gpu/    # laptop GPU detector node
+│   └── jcheng_perception_scene/  # offline ore S1 (ROS-free, no weights)
 ├── scripts/
 │   ├── simulate_pipeline.py      # offline full-pipeline simulation
+│   ├── ore_scene.py              # offline ore S1 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 58 ROS-free tests (v0.1.0; the branch adds more)
+├── tests/                        # 93 ROS-free tests (77 existing + 16 ore S1)
 └── capability.yaml
 ```
 
@@ -133,12 +152,17 @@ latency, TF interpolation, two-view fusion and `DROP_RECHECK`.
 
 ```bash
 cd ros2_ws
-source /opt/ros/humble/setup.bash      # robot; a Jazzy host also builds
+source /opt/ros/jazzy/setup.bash     # host default; the Pi edge still builds on Humble
 colcon build --packages-select \
   jcheng_perception_msgs jcheng_perception_core \
-  jcheng_perception_edge jcheng_perception_gpu
+  jcheng_perception_edge jcheng_perception_gpu \
+  jcheng_perception_scene          # offline ore S1 only; omit for runtime-only builds
 source install/setup.bash
 ```
+
+On the Pi edge (vendor Humble container), source `/opt/ros/humble/setup.bash`
+and build only `jcheng_perception_msgs jcheng_perception_core
+jcheng_perception_edge`; the GPU node is Jazzy-only.
 
 ### 5.3 Single-host synthetic demo (no model, no GPU)
 
@@ -194,7 +218,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Output track | 1 confirmed, two-view fused, weights 0.21 / 0.79, phase FINE |
 | Real-model CPU smoke | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s (first frame), 4 boxes each |
 | Real-model GPU smoke | RTX 3060: Ultralytics steady **9.0 ms (FP32) / 7.4 ms (FP16)** per image; ROS node 54.3 ms/frame average |
-| Unit tests | 58 passed (v0.1.0) |
+| Unit tests | 93 passed (current `main`) |
 | colcon build | 4 packages (Jazzy host) |
 
 > These synthetic numbers are not hardware accuracy or latency validation. The
@@ -207,7 +231,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 > `torch.cuda.is_available()=True`. The ROS node verified ONNX Runtime,
 > Ultralytics CPU and CUDA through the venv Python.
 
-### 7.1 Pi 5 and real cameras (data path + TF + cross-machine YOLO)
+### 7.1 Pi 5 and real cameras (data path + TF + aligned depth + dual-view)
 
 | Item | Result |
 |---|---|
@@ -217,15 +241,19 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Wrist real data path (mock blue detector) | GPU 4.9 Hz / 0 failures; edge emitted `blue_block-001`, FINE, wrist weight 1.0 |
 | Wrist metric TF | `wrist_tf` bus-measured at 10 Hz, 1000+ reads / 0 failures; `camera_optical_measured` |
 | Table-plane check | z=-0.0836 m (reference -0.0825 m, difference 1.1 mm), tilt 1.21°, RMS 0.61 mm; **single static pose** |
-| Cross-machine real YOLO (external) | laptop RTX 3060 + CycloneDDS; GPU 2.06 fps / 55 ms, edge received 16 detections, 0 matches because depth was unaligned; capture stamp returned unchanged |
-| External camera | UVC colour + depth-only RealSense, unaligned; ADR 0004 pending |
+| Cross-machine real YOLO (external) | laptop RTX 3060 + CycloneDDS; GPU 2.06 fps / 55 ms, edge received 16 detections; capture stamp returned unchanged (run on the earlier split camera topology) |
+| External camera (ADR 0004) | Executed 2026-11-24: `armpi-ext-cam.service` disabled; `armpi-rs-depth.service` owns the D435i and publishes colour + aligned depth; config uses `/camera/aligned_depth_to_color/image_raw` |
+| Aligned-depth rate | Colour ~6.5 Hz / aligned depth ~3.9 Hz on the rebuilt 2026-11-25 image (`jcheng-system` deploy acceptance) |
+| Split edge | Per-camera ingress + fusion with respawn; static run 4: 134 external + 226 wrist observations, cross-view 1.55 mm, fusion max/p95/final 2.14 / 1.64 / 1.96 mm; the external ingress watchdog restarted at 25 s and the fused track survived |
+| Dual-view tag run 9 | 240 external + 195 wrist observations over 60 s; cross-view 3.37 mm; fused p95 3.78 mm, final 1.19 mm, max 10.03 mm (12.4 mm view-switch transient); no 67 mm reference step |
+| Repeatability run 10 | External stream continuous for 60 s (267 observations); the wrist depth reader wedged at 7.5 s (26 observations); the full dual-view window is **not repeatable** |
+| D435i depth recovery | If depth is missing (`uvcvideo -71`), restart `armpi-rs-depth`, then `reset-failed`/start the ingress; documented in [FAILURE_MODES.md](docs/FAILURE_MODES.md) |
 
-> Details: [HARDWARE_BRINGUP.md](docs/HARDWARE_BRINGUP.md). The test sent no
-> motion command; camera/perception processes were stopped afterwards and the
-> vendor services were left unchanged. The cross-machine YOLO test verifies the
-> detection path only; unaligned depth produces no metric observation.
-> Multi-pose/fixed-target accuracy and TF lag during motion remain unverified;
-> the current poses must not be used for motion.
+> The dual-view result is a single 60 s run; run 10 shows the wrist depth DDS
+> reader can still wedge, so the full dual-view window is not yet repeatable.
+> The aligned-depth topology is deployed; multi-pose/fixed-target accuracy and
+> TF lag during motion remain unverified. The current poses must not be used
+> for motion. The test sent no motion command.
 
 ## 8. Design boundaries
 
@@ -269,6 +297,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - [Timestamp and TF contract](docs/TIMESTAMP_AND_TF.md)
 - [Fusion and filtering](docs/FUSION.md)
 - [Deployment](docs/DEPLOYMENT.md)
+- [SAM3 + Qwen advisory client](docs/ADVISOR.md)
 - [Model iteration](docs/MODEL_ITERATION.md)
 - [Calibration](docs/CALIBRATION.md)
 - [Failure modes](docs/FAILURE_MODES.md)
@@ -285,3 +314,39 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 The license review is in progress; this repository has no `LICENSE` and all
 rights are reserved. Model weights and third-party inference runtimes remain
 under their own licenses; see [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
+
+## 12. Ore scene understanding (offline S1)
+
+The `jcheng_perception_scene` package is a **ROS-free, offline** submodule for
+ore/rock instance segmentation, versioned scene state and evidence-labelled
+evaluation. It does not join DDS, open devices, read depth or publish motion.
+
+```bash
+# Deterministic synthetic ore pile (640x480, 36 scenes + 3 empty)
+python3 scripts/ore_scene.py generate-synthetic --out /tmp/ore-data \
+  --scenes 36 --empty-scenes 3 --seed 20261127
+python3 scripts/ore_scene.py run --dataset /tmp/ore-data --out /tmp/ore-run \
+  --config config/ore_scene.yaml
+python3 scripts/ore_scene.py selftest --out /tmp/ore-selftest
+```
+
+S1 results (2026-11-26, CPU only):
+
+| Data | Scope | mask AP50 | mask AP50-95 | Count MAE |
+|---|---|---|---|---|
+| synthetic, seed 20261127 | 39 scenes / 600 GT | 0.368 | 0.211 | 6.51 |
+| public Mendeley `40_70mm`, held-out | 8 images / 9,208 GT | 0.043 | 0.012 | 793.5 |
+
+The synthetic result verifies the pipeline, not real-ore accuracy. The public
+result is a **domain-gap baseline** (the classical baseline under-segments dense
+real piles) and is not an acceptance result. No real-ore accuracy is claimed.
+
+Design and evidence:
+
+- [S1 validation report](docs/ORE_SCENE_S1.md)
+- [Research](docs/ORE_SCENE_RESEARCH.md) ·
+  [Architecture](docs/ORE_SCENE_UNDERSTANDING.md) ·
+  [Roadmap](docs/ORE_SCENE_ROADMAP.md) ·
+  [Scene representation](docs/SCENE_REPRESENTATION.md) ·
+  [Evaluation](docs/ORE_SCENE_EVALUATION.md)
+- [Evidence bundle](evidence/ore_scene_s1_20261126/README.md)

@@ -1,12 +1,20 @@
 # JCHENG Perception
 
+**简体中文** | [English](README.md)
+
 **分布式机器人视觉感知（D 方案）**：树莓派 5 负责图像采集、深度解码、TF 维护、时间戳环形缓存、3D 反投影、目标关联与卡尔曼融合；笔记本 GPU 异步承担两路 YOLO 检测。图像经压缩跨 ROS 2 传输，检测结果携带**采集时间戳**返回；Pi 5 按时间戳回溯匹配深度与 TF，两路观测按距离动态加权，输出统一目标位姿给机械臂规划。
 
-> 状态：**实验性** — v0.1.0（2026-11-24）：代码、离线仿真、单机合成、Pi 5 ARM64
-> 合成、腕部真实相机数据链路、腕部总线实测 TF 与单姿态桌面平面核验、外机位跨机
-> 真实 YOLO 检测链路已验证；多姿态精度、深度对齐与运动集成未验证。
+> 状态：**实验性** — v0.1.0（2026-11-26）：代码、离线仿真、单机合成、Pi 5 ARM64
+> 合成、腕部真实相机数据链路、腕部总线实测 TF、单姿态桌面平面核验、外机位跨机
+> 真实 YOLO 检测链路、ADR 0004 外机位对齐深度、split-edge 入站/融合管线、单次
+> 60 s 双视图 tag run 与离线 ORE 场景 S1 已验证；多姿态精度、可重复的完整双视图、
+> 真实矿石精度与运动集成未验证。
 > 本仓库不包含模型权重，不包含厂商代码，不发布任何运动命令。
-> 本文为英文主文档的中文对照；如有歧义，以 [README.md](README.md) 为准。
+> **矿石场景理解（离线 S1，2026-11-26）**：新增 ROS-free 的
+> `jcheng_perception_scene` 子模块，提供实例 mask、版本化场景状态、可复现
+> CLI 与 mask AP 评测。合成管线已验证；真实矿石精度**未验证**。不新增
+> DDS、设备、深度或运动路径。详见 [docs/ORE_SCENE_S1.md](docs/ORE_SCENE_S1.md)。
+> 本文为英文主文档的中文对照；如有歧义，以英文版为准。
 
 ---
 
@@ -77,7 +85,9 @@ jcheng-perception/
 │   ├── gpu_onnx.example.yaml     # ONNX Runtime CPU
 │   ├── gpu_openvino.example.yaml # OpenVINO IR CPU
 │   ├── gpu_tag.yaml              # AprilTag 参考点模式（定义点）
-│   └── gpu_shadow.example.yaml   # 影子模型模板
+│   ├── gpu_shadow.example.yaml   # 影子模型模板
+│   ├── ore_scene.yaml            # 离线矿石 S1（合成默认）
+│   └── ore_scene_public_40_70mm.yaml  # 离线矿石 S1（公开 5 MP 配置）
 ├── docs/
 │   ├── ARCHITECTURE.md           # 节点职责、进程/线程、数据流
 │   ├── TOPICS.md                 # 话题/QoS/字段语义
@@ -88,18 +98,26 @@ jcheng-perception/
 │   ├── CALIBRATION.md            # 复用/更新标定
 │   ├── FAILURE_MODES.md          # 故障与降级
 │   ├── EVIDENCE.md               # 本版本验证记录
+│   ├── ORE_SCENE_RESEARCH.md     # 矿石场景调研
+│   ├── ORE_SCENE_UNDERSTANDING.md# 架构与模块边界
+│   ├── ORE_SCENE_ROADMAP.md      # S0-S8 路线图
+│   ├── SCENE_REPRESENTATION.md   # Scene State v1 设计
+│   ├── ORE_SCENE_EVALUATION.md   # 评测协议
+│   ├── ORE_SCENE_S1.md           # S1 验证报告
 │   └── adr/
 ├── deploy/systemd/               # Pi 宿主机的 split 三进程 systemd unit
 ├── ros2_ws/src/
 │   ├── jcheng_perception_msgs/   # 临时 IDL（M2 提升到 jcheng-interfaces）
 │   ├── jcheng_perception_core/   # 纯 Python，无 ROS 依赖
 │   ├── jcheng_perception_edge/   # Pi5 节点 + 合成场景 + wrist_tf
-│   └── jcheng_perception_gpu/    # 笔记本 GPU 检测节点
+│   ├── jcheng_perception_gpu/    # 笔记本 GPU 检测节点
+│   └── jcheng_perception_scene/  # 离线矿石 S1（ROS-free，无权重）
 ├── scripts/
 │   ├── simulate_pipeline.py      # 离线全链路仿真
+│   ├── ore_scene.py              # 离线矿石 S1 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 58 项 ROS-free 测试（v0.1.0；当前分支更多）
+├── tests/                        # 93 项 ROS-free 测试（77 原有 + 16 矿石 S1）
 └── capability.yaml
 ```
 
@@ -118,12 +136,17 @@ python3 scripts/simulate_pipeline.py
 
 ```bash
 cd ros2_ws
-source /opt/ros/humble/setup.bash      # 机器人；本机 Jazzy 也可构建
+source /opt/ros/jazzy/setup.bash     # 主机默认；Pi edge 仍用 Humble 构建
 colcon build --packages-select \
   jcheng_perception_msgs jcheng_perception_core \
-  jcheng_perception_edge jcheng_perception_gpu
+  jcheng_perception_edge jcheng_perception_gpu \
+  jcheng_perception_scene          # 仅离线矿石 S1；纯运行时构建可省略
 source install/setup.bash
 ```
+
+Pi edge（厂商 Humble 容器）请 source `/opt/ros/humble/setup.bash`，只构建
+`jcheng_perception_msgs jcheng_perception_core jcheng_perception_edge`；
+GPU 节点仅支持 Jazzy。
 
 ### 5.3 单机合成端到端演示（无模型、无 GPU）
 
@@ -176,7 +199,7 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 | 输出轨迹 | 1 条 confirmed，双视图融合，权重 0.21 / 0.79，phase FINE |
 | 真实模型 CPU 烟测 | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s（首帧），各 4 个框 |
 | 真实模型 GPU 烟测 | RTX 3060：Ultralytics 稳态 **9.0 ms（FP32）/ 7.4 ms（FP16）** 单图；ROS 节点平均 54.3 ms/帧 |
-| 单元测试 | 58 passed（v0.1.0） |
+| 单元测试 | 93 passed（当前 `main`） |
 | colcon 构建 | 4 包通过（Jazzy 主机） |
 
 > 以上合成指标不是实机精度或延迟验证。真实模型烟测是**单图推理**，不代表
@@ -187,7 +210,7 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 > Ultralytics 8.4.216**；CUDA 版使用 RTX 3060，`torch.cuda.is_available()=True`。
 > ROS 节点通过 venv Python 验证了 ONNX Runtime、Ultralytics CPU 与 CUDA。
 
-### 7.1 Pi 5 与真实相机（数据链路 + TF + 跨机 YOLO）
+### 7.1 Pi 5 与真实相机（数据链路 + TF + 对齐深度 + 双视图）
 
 | 项 | 结果 |
 |---|---|
@@ -197,13 +220,17 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 | 腕部真实链路（mock 蓝色检测） | GPU 4.9 Hz/0 失败；edge 输出 `blue_block-001`，FINE，wrist 权重 1.0 |
 | 腕部度量 TF | `wrist_tf` 总线实测 10 Hz、1000+ 次读取 0 失败；`camera_optical_measured` |
 | 桌面平面核验 | z=-0.0836 m（参考 -0.0825 m，差 1.1 mm）、倾角 1.21°、RMS 0.61 mm；**单静态姿态** |
-| 跨机真实 YOLO（外机位） | 笔记本 RTX 3060 + CycloneDDS；GPU 2.06 fps / 55 ms，edge 收到 16 次检测，深度未对齐故 0 匹配；时间戳原样回传 |
-| 外机位 | UVC 彩色 + 仅深度 RealSense，未对齐；ADR 0004 待执行 |
+| 跨机真实 YOLO（外机位） | 笔记本 RTX 3060 + CycloneDDS；GPU 2.06 fps / 55 ms，edge 收到 16 次检测；时间戳原样回传（运行于较早的分离相机拓扑） |
+| 外机位（ADR 0004） | 2026-11-24 已执行：`armpi-ext-cam.service` 停用；`armpi-rs-depth.service` 独占 D435i 并发布彩色 + 对齐深度；配置使用 `/camera/aligned_depth_to_color/image_raw` |
+| 对齐深度帧率 | 2026-11-25 重建镜像上彩色 ~6.5 Hz / 对齐深度 ~3.9 Hz（`jcheng-system` 部署验收） |
+| Split edge | 每相机独立 ingress + fusion，带 respawn；静态 run 4：外机位 134 + 腕部 226 条连续观测，cross-view 1.55 mm，融合 max/p95/final 2.14 / 1.64 / 1.96 mm；外机位 ingress 看门狗在第 25 s 重启，融合轨迹存活 |
+| 双视图 tag run 9 | 60 s 内 240 条外机位 + 195 条腕部观测；cross-view 3.37 mm；融合 p95 3.78 mm、final 1.19 mm、max 10.03 mm（26.2 s 处 12.4 mm 视图切换瞬态）；没有 67 mm 参考跳变 |
+| 重复性 run 10 | 外机位连续 60 s（267 条观测）；腕部深度读取器在 7.5 s 卡死（26 条观测）；完整双视图窗口**尚不可重复** |
+| D435i 深度恢复 | 深度缺失（`uvcvideo -71`）时重启 `armpi-rs-depth`，再 `reset-failed`/启动 ingress；见 [FAILURE_MODES.md](docs/FAILURE_MODES.md) |
 
-> 详细记录：[HARDWARE_BRINGUP.md](docs/HARDWARE_BRINGUP.md)。测试未发送运动命令；
-> 测试后已停止相机/感知进程，厂商服务保持原状。跨机 YOLO 只验证检测链路，
-> 深度未对齐时不产生度量观测；多姿态/固定目标精度与运动中的 TF 滞后仍未验证，
-> 当前位姿不得直接用于运动。
+> 双视图结果是单次 60 s 运行；run 10 表明腕部深度 DDS reader 仍可能卡死，完整双视图
+> 窗口尚不可重复。对齐深度拓扑已部署；多姿态/固定目标精度与运动中的 TF 滞后仍未验证，
+> 当前位姿不得直接用于运动。测试未发送运动命令。
 
 ## 8. 设计边界
 
@@ -251,3 +278,38 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 
 许可证审查进行中；本仓库没有 `LICENSE`，默认版权保留。模型权重与第三方
 推理框架的许可由使用者自行遵守，详见 [LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
+
+## 12. 矿石场景理解（离线 S1）
+
+`jcheng_perception_scene` 是 **ROS-free、离线**子模块，提供矿石/岩石实例
+分割、版本化场景状态与带 provenance 的评测。它不加入 DDS、不打开设备、不读
+深度、不发布运动命令。
+
+```bash
+# 确定性合成矿石堆（640x480，36 场景 + 3 空场景）
+python3 scripts/ore_scene.py generate-synthetic --out /tmp/ore-data \
+  --scenes 36 --empty-scenes 3 --seed 20261127
+python3 scripts/ore_scene.py run --dataset /tmp/ore-data --out /tmp/ore-run \
+  --config config/ore_scene.yaml
+python3 scripts/ore_scene.py selftest --out /tmp/ore-selftest
+```
+
+S1 结果（2026-11-26，仅 CPU）：
+
+| 数据 | 范围 | mask AP50 | mask AP50-95 | 计数 MAE |
+|---|---|---|---|---|
+| 合成，seed 20261127 | 39 场景 / 600 GT | 0.368 | 0.211 | 6.51 |
+| 公开 Mendeley `40_70mm`，测试集 | 8 图 / 9,208 GT | 0.043 | 0.012 | 793.5 |
+
+合成结果只验证管线，不证明真实矿石精度。公开结果是一个**域差距 baseline**
+（经典方法在密集真实堆上严重欠分割），不是验收结论；本轮不宣称真实矿石精度。
+
+设计与证据：
+
+- [S1 验证报告](docs/ORE_SCENE_S1.md)
+- [调研](docs/ORE_SCENE_RESEARCH.md) ·
+  [架构](docs/ORE_SCENE_UNDERSTANDING.md) ·
+  [路线图](docs/ORE_SCENE_ROADMAP.md) ·
+  [场景表达](docs/SCENE_REPRESENTATION.md) ·
+  [评测](docs/ORE_SCENE_EVALUATION.md)
+- [证据包](evidence/ore_scene_s1_20261126/README.md)
