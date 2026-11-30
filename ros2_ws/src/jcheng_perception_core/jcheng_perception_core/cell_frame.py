@@ -95,6 +95,29 @@ class FrameEdge:
         return '{} -> {}'.format(self.parent, self.child)
 
 
+@dataclasses.dataclass(frozen=True)
+class Tool:
+    """One measured tool offset attached to a dynamic parent frame.
+
+    A tool offset is static relative to its parent (for example
+    ``flange_link``), but the parent itself moves with the arm. It is therefore
+    not part of the cell transform tree: compose the arm FK first, then apply
+    the tool offset.
+    """
+
+    name: str
+    parent: str
+    child: str
+    matrix: np.ndarray
+    method: str
+    calibration_id: str
+    date: str
+    evidence: str
+    verification: str
+    residual: Optional[Residual] = None
+    note: str = ''
+
+
 @dataclasses.dataclass
 class CellFrame:
     """A validated cell frame registry."""
@@ -104,6 +127,7 @@ class CellFrame:
     base_frame: str
     basis: str
     edges: List[FrameEdge]
+    tools: List[Tool] = dataclasses.field(default_factory=list)
     description: str = ''
     units: str = 'm'
     handedness: str = 'right'
@@ -290,6 +314,63 @@ def _parse_edge(entry, index):
     )
 
 
+def _parse_tool(entry, index):
+    """Parse and validate one tool offset."""
+    entry = _require_mapping(entry, 'tools[{}]'.format(index))
+    name = _require_text(entry.get('name'), 'tools[{}].name'.format(index))
+    parent = _require_text(
+        entry.get('parent'), 'tools[{}].parent'.format(index))
+    child = _require_text(
+        entry.get('child'), 'tools[{}].child'.format(index))
+    if parent == child:
+        raise CellFrameError(
+            'tools[{}]: parent and child are the same frame'.format(index))
+    label = 'tool {} ({} -> {})'.format(name, parent, child)
+    method = _require_text(entry.get('method'), '{}: method'.format(label))
+    if method not in METHODS:
+        raise CellFrameError(
+            '{}: unknown method {!r}; expected one of {}'.format(
+                label, method, ', '.join(METHODS)))
+    verification = _require_text(
+        entry.get('verification'), '{}: verification'.format(label))
+    if verification not in VERIFICATION_STATES:
+        raise CellFrameError(
+            '{}: unknown verification {!r}; expected one of {}'.format(
+                label, verification, ', '.join(VERIFICATION_STATES)))
+    residual_value = entry.get('residual')
+    residual = None
+    if residual_value is not None:
+        residual = _parse_residual(residual_value, label)
+    if verification in _VERIFIED_STATES:
+        if residual is None:
+            raise CellFrameError(
+                '{}: {} requires a residual block'.format(
+                    label, verification))
+        if verification == 'Verified' and residual.samples < 1:
+            raise CellFrameError(
+                '{}: Verified requires at least one sample'.format(label))
+    note = entry.get('note', '')
+    if note is None:
+        note = ''
+    if not isinstance(note, str):
+        raise CellFrameError('{}: note must be a string'.format(label))
+    return Tool(
+        name=name,
+        parent=parent,
+        child=child,
+        matrix=_parse_matrix(entry.get('matrix'), label),
+        method=method,
+        calibration_id=_require_text(
+            entry.get('calibration_id'),
+            '{}: calibration_id'.format(label)),
+        date=_require_date(entry.get('date'), '{}: date'.format(label)),
+        evidence=_parse_evidence(entry.get('evidence'), label),
+        verification=verification,
+        residual=residual,
+        note=note.strip(),
+    )
+
+
 def _validate_graph(cell_id, root_frame, base_frame, edges):
     """Check that the edges form one tree rooted at ``root_frame``."""
     children = {}
@@ -372,12 +453,26 @@ def parse_cell_frame(document):
         raise CellFrameError('transforms must be a list')
     edges = [_parse_edge(entry, index)
              for index, entry in enumerate(raw_edges)]
-    if edges and basis != 'measured':
+    raw_tools = document.get('tools', [])
+    if raw_tools is None:
+        raw_tools = []
+    if not isinstance(raw_tools, list):
+        raise CellFrameError('tools must be a list')
+    tools = [_parse_tool(entry, index)
+             for index, entry in enumerate(raw_tools)]
+    names = set()
+    for tool in tools:
+        if tool.name in names:
+            raise CellFrameError(
+                'duplicate tool name {!r}'.format(tool.name))
+        names.add(tool.name)
+    if (edges or tools) and basis != 'measured':
         raise CellFrameError(
-            'cell.basis must be "measured" when transforms are present')
-    if not edges and basis == 'measured':
+            'cell.basis must be "measured" when transforms or tools are '
+            'present')
+    if not edges and not tools and basis == 'measured':
         raise CellFrameError(
-            'cell.basis "measured" requires at least one transform')
+            'cell.basis "measured" requires at least one transform or tool')
     _validate_graph(cell_id, root_frame, base_frame, edges)
     return CellFrame(
         cell_id=cell_id,
@@ -385,6 +480,7 @@ def parse_cell_frame(document):
         base_frame=base_frame,
         basis=basis,
         edges=edges,
+        tools=tools,
         description=description.strip(),
         units=units,
         handedness=handedness,
@@ -435,12 +531,19 @@ def missing_evidence(cell, repository_root):
         path = os.path.join(repository_root, edge.evidence)
         if not os.path.isfile(path):
             missing.append('{}: {}'.format(edge.label, edge.evidence))
+    for tool in cell.tools:
+        path = os.path.join(repository_root, tool.evidence)
+        if not os.path.isfile(path):
+            missing.append(
+                'tool {}: {}'.format(tool.name, tool.evidence))
     return missing
 
 
 def summarize(cell):
     """Return a JSON-serialisable summary of the registry."""
-    methods = sorted({edge.method for edge in cell.edges})
+    methods = sorted(
+        {edge.method for edge in cell.edges}
+        | {tool.method for tool in cell.tools})
     verification = {}
     for state in VERIFICATION_STATES:
         count = sum(1 for edge in cell.edges if edge.verification == state)
@@ -457,6 +560,8 @@ def summarize(cell):
         'base_frame': cell.base_frame,
         'frames': frames,
         'edge_count': len(cell.edges),
+        'tool_count': len(cell.tools),
+        'tools': [tool.name for tool in cell.tools],
         'methods': methods,
         'verification': verification,
         'complete': cell.complete,

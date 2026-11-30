@@ -8,6 +8,17 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Measured cell frame (2026-11-30): `config/cell_piper_x.yaml` records
+  `cell -> base_link` (10.58 mm base spacer, `Unverified`) and
+  `cell -> camera_color_optical_frame` from one flat 11x8 / 17 mm chessboard
+  pose (reprojection RMS 0.204 px, board-plane RMS 0.293 mm, 4-fold held-out
+  max 0.577 mm, `Partially verified`), plus `tools.tcp_left` (flange to
+  fingertip 53.53 mm; the physical gripper is not the URDF
+  `piper_x_with_gripper`, `Unverified`). The registry gains a `tools[]`
+  section for offsets on dynamic frames: tools are validated and evidence-
+  checked but never composed into the cell tree. Evidence:
+  `evidence/calibration_20261130_cell_frame/`. No CAN frame was sent; the
+  follower was disabled and outside the URDF command envelope. 5 new tests.
 - Cell/world frame scaffold (2026-11-29): new ROS-free
   `jcheng_perception_core.cell_frame` registry and `scripts/cell_frame.py`
   CLI (`validate`, `compose`, `selftest`), plus

@@ -96,6 +96,7 @@ jcheng-perception/
 │   ├── fusion_demo.yaml
 │   ├── frames.yaml               # external static extrinsic fallback
 │   ├── cell_piper_x.example.yaml # cell/world frame registry (template)
+│   ├── cell_piper_x.yaml         # measured cell registry (2026-11-30)
 │   ├── gpu.yaml                  # real GPU model path (Ultralytics)
 │   ├── gpu_mock.yaml             # model-free demo
 │   ├── gpu_onnx.example.yaml     # ONNX Runtime CPU
@@ -135,7 +136,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # cell frame validator/composer
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 133 ROS-free tests
+├── tests/                        # 138 ROS-free tests
 └── capability.yaml
 ```
 

@@ -81,6 +81,7 @@ jcheng-perception/
 │   ├── fusion_demo.yaml
 │   ├── frames.yaml               # 外机位静态外参回退
 │   ├── cell_piper_x.example.yaml # 固定单元世界系模板
+│   ├── cell_piper_x.yaml         # 实测世界系（2026-11-30）
 │   ├── gpu.yaml                  # 真实 GPU 模型路径（Ultralytics）
 │   ├── gpu_mock.yaml             # 无模型演示
 │   ├── gpu_onnx.example.yaml     # ONNX Runtime CPU
@@ -120,7 +121,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # 世界系校验/组合 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 133 项 ROS-free 测试
+├── tests/                        # 138 项 ROS-free 测试
 └── capability.yaml
 ```
 

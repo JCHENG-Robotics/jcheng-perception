@@ -44,9 +44,9 @@ def _edge(parent, child, matrix, **overrides):
     return entry
 
 
-def _document(transforms, basis='measured'):
+def _document(transforms, basis='measured', tools=None):
     """Return a minimal cell frame document."""
-    return {
+    document = {
         'schema': SCHEMA,
         'cell': {
             'id': 'cell_test',
@@ -56,6 +56,27 @@ def _document(transforms, basis='measured'):
         },
         'transforms': transforms,
     }
+    if tools is not None:
+        document['tools'] = tools
+    return document
+
+
+def _tool(name='tcp_left', parent='flange_link', matrix=None, **overrides):
+    """Return a valid measured tool offset, with optional overrides."""
+    entry = {
+        'name': name,
+        'parent': parent,
+        'child': 'tcp_left',
+        'matrix': np.asarray(
+            np.eye(4) if matrix is None else matrix).tolist(),
+        'method': 'caliper',
+        'calibration_id': 'calib_{}'.format(name),
+        'date': '2026-11-29',
+        'evidence': 'evidence/calibration_20261129_cell_frame/README.md',
+        'verification': 'Unverified',
+    }
+    entry.update(overrides)
+    return entry
 
 
 def _write(tmp_path, document, name='cell.yaml'):
@@ -257,3 +278,46 @@ def test_cli_validates_example_and_fixture(tmp_path):
         capture_output=True, text=True, check=False)
     assert bad.returncode == 1
     assert 'invalid' in bad.stderr
+
+
+def test_tool_offset_is_not_in_the_cell_tree():
+    cell = parse_cell_frame(_document(
+        [_edge('cell', 'base_link', np.eye(4))],
+        tools=[_tool(matrix=np.eye(4))]))
+    assert len(cell.tools) == 1
+    assert cell.tools[0].name == 'tcp_left'
+    assert cell.tools[0].parent == 'flange_link'
+    with pytest.raises(CellFrameError, match='not connected'):
+        transform_between(cell, 'cell', 'tcp_left')
+    summary = summarize(cell)
+    assert summary['tool_count'] == 1
+    assert summary['tools'] == ['tcp_left']
+    assert summary['methods'] == ['caliper', 'touch_points']
+
+
+def test_duplicate_tool_name_rejected():
+    with pytest.raises(CellFrameError, match='duplicate tool name'):
+        parse_cell_frame(_document(
+            [_edge('cell', 'base_link', np.eye(4))],
+            tools=[_tool(), _tool()]))
+
+
+def test_tool_requires_measured_basis():
+    with pytest.raises(CellFrameError, match='must be "measured"'):
+        parse_cell_frame(_document(
+            [], basis='unmeasured', tools=[_tool()]))
+
+
+def test_tool_verified_requires_residual():
+    with pytest.raises(CellFrameError, match='requires a residual'):
+        parse_cell_frame(_document(
+            [_edge('cell', 'base_link', np.eye(4))],
+            tools=[_tool(verification='Verified')]))
+
+
+def test_missing_evidence_includes_tools(tmp_path):
+    cell = parse_cell_frame(_document(
+        [_edge('cell', 'base_link', np.eye(4))],
+        tools=[_tool(evidence='evidence/does_not_exist/README.md')]))
+    missing = missing_evidence(cell, str(tmp_path))
+    assert any('tool tcp_left' in item for item in missing)

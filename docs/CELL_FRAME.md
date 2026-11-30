@@ -38,7 +38,7 @@
 | `config/frames.yaml` | 运行时外机位静态回退 `T_base_front` | 否；回退值不是单元标定记录 |
 | `config/wrist_tf.yaml` | 腕部总线实测 TF + 手眼 | 否；眼在手随姿态变化 |
 | `config/cell_piper_x.example.yaml` | `cell` 链模板 | — |
-| `config/cell_piper_x.yaml` | 测量后的 `cell` 链（尚未创建） | — |
+| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`、`cell→camera_color_optical_frame`、`tools.tcp_left` | — |
 | `jcheng-scenarios` environment profile | 声明式 `frames`/`stations`/`zones` | 否；声明不覆盖实测 TF |
 | `jcheng-devices` `assets/calibration/` | 设备标定资产（计划布局） | 否；资产策略落地后可迁移 |
 
@@ -47,11 +47,13 @@
 
 ## 4. 标定顺序
 
-1. **夹爪/TCP 几何**：指尖位置、行程、开合方向。当前未测，先做这一步，
-   否则手眼和 `cell→base` 都会标到错的 TCP。
+1. **夹爪/TCP 几何**：指尖位置、行程、开合方向。2026-11-30 已用卡尺量
+   （法兰→指尖 53.53 mm，居中；开口 25.4–126.53 mm），见 `tools.tcp_left`。
 2. **两相机内参**：`top` 与腕部相机；不需要机械臂运动。
-3. **`cell→base_link`**：安装图或触碰基准点。
+3. **`cell→base_link`**：安装图或触碰基准点。当前用 10.58 mm 垫片 + URDF
+   安装面记录，**未做触碰验证**。
 4. **`cell→top_optical`**：单元里固定标定板，PnP 或 robot-world hand-eye。
+   2026-11-30 已用平放棋盘解算并做 4 折留出验证。
 5. **回环验收**：见 §7。
 
 腕部 `T_ee_cam`（AX=XB）后置；`cell` 链不包含它。
@@ -111,11 +113,17 @@ python3 scripts/cell_frame.py fit-touch \
 - 方法字段：`pnp_tag`；若同时用机械臂持板解 AX=XB，用
   `robot_world_hand_eye`。
 
-### 5.3 `base_link→tcp_left`
+### 5.3 `flange_link→tcp_left`（工具偏置，不是 cell 静态边）
 
+- TCP 挂在会随关节运动动的 `flange_link` 上，**不能**存成
+  `base_link→tcp_left` 的静态边；它属于 `tools[]`，不属于 `transforms[]` 的
+  cell 树。
+- 完整链是 `T_cell_tcp = T_cell_base @ FK(base→flange) @ T_flange_tcp`；FK 由
+  URDF/总线实测关节给出。
 - 用卡尺/触板测指尖中点相对法兰的平移；夹爪方向用棋盘/直角尺确认。
 - 方法字段：`caliper` 或 `touch_points`。
-- 这一步与 `cell` 链独立，但必须先做，因为 `cell→base` 的触碰点就是 TCP。
+- 本单元的物理夹爪不是 URDF `piper_x_with_gripper` 那款；TCP 以实测为准，
+  不用 URDF 夹爪几何推导。
 
 ## 6. 配置字段
 
@@ -123,9 +131,11 @@ python3 scripts/cell_frame.py fit-touch \
 `config/cell_piper_x.yaml` 再填值。关键字段：
 
 - `cell.basis`：`design_target` / `unmeasured` / `measured`；有 `transforms`
-  时必须是 `measured`。
+  或 `tools` 时必须是 `measured`。
 - `transforms[]`：每条边一个 `parent`、`child`、`matrix`、`method`、
   `calibration_id`、`date`、`evidence`、`verification`、`residual`。
+- `tools[]`：工具偏置，字段同上，另加 `name`；`parent` 是动态帧（如
+  `flange_link`），**不要求**在 cell 树里。`tools` 不参与 `compose`。
 - `method` 枚举：`drawing`、`vendor_drawing`、`touch_points`、`pnp_tag`、
   `robot_world_hand_eye`、`caliper`。
 - `verification` 使用统一词汇：`Verified`、`Partially verified`、
@@ -137,8 +147,8 @@ python3 scripts/cell_frame.py fit-touch \
 - `cell.invalidation_triggers`：明写什么情况下必须重标。
 
 校验器拒绝：非正交旋转、行列式不为 +1、重复 child、未知 parent、环、
-缺少 residual 的 `Verified`/`Partially verified`、空证据路径、`basis` 与
-`transforms` 不一致。
+重复 tool 名、缺少 residual 的 `Verified`/`Partially verified`、空证据路径、
+`basis` 与 `transforms`/`tools` 不一致。
 
 ## 7. 验收标准（建议，待 Board 确认）
 
@@ -160,8 +170,9 @@ python3 scripts/cell_frame.py fit-touch \
 ## 8. 证据与版本
 
 - 证据目录：`evidence/calibration_<YYYYMMDD>_cell_frame/`，内含
-  `README.md`、`touch_points.json`、拟合脚本输出、残差表；模板见
-  `docs/templates/cell_frame_evidence/`。
+  `README.md`、`summary.json`、拟合结果、残差表；模板见
+  `docs/templates/cell_frame_evidence/`。首次实测见
+  [`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
 - 每个标定一个 `calibration_id`；数据集与评测引用它。
 - 单元改动（相机支架、夹具、桌面、夹爪）后**必须**新开日期文件，不覆盖旧
   文件；旧数据集保留旧 `calibration_id`。
@@ -200,9 +211,10 @@ python3 scripts/cell_frame.py validate
 python3 scripts/cell_frame.py --config config/cell_piper_x.yaml \
   validate --check-evidence
 
-# 组合 cell -> top_optical，并映射一个点
+# 组合 cell -> 顶置相机光学帧，并映射一个点
 python3 scripts/cell_frame.py --config config/cell_piper_x.yaml \
-  compose --source cell --target top_optical --point 0.3 0.1 0.0
+  compose --source cell --target camera_color_optical_frame \
+  --point 0.3 0.1 0.0
 
 # 从触碰点拟合 T_cell_base（--json 输出机器可读结果）
 python3 scripts/cell_frame.py --json fit-touch \

@@ -92,10 +92,16 @@ D = [0.14971375, -0.44610982, 6.162e-06, -0.00012207, 0.34121030]
 `wrist_tf` 实时发布。缺失 TF 时观测被丢弃。启动 `wrist_tf` 前需 source 厂商
 工作区（`ros_robot_controller_msgs`）。
 
-PiPER X 固定单元的 `cell` 链（`cell → base_link → top_optical/tcp_left`）见
-[CELL_FRAME.md](CELL_FRAME.md)。ArmPi 的外参和手眼值**不迁移**到该单元；在
-`cell` 链没有实测边之前，`scripts/cell_frame.py compose` 直接失败，不能拿它
-做任何评测。
+PiPER X 固定单元的 `cell` 链（`cell → base_link → camera_color_optical_frame`）
+见 [CELL_FRAME.md](CELL_FRAME.md)；TCP 是 `tools.tcp_left` 的工具偏置，不在
+静态 cell 树里。ArmPi 的外参和手眼值**不迁移**到该单元；在 `cell` 链没有
+实测边之前，`scripts/cell_frame.py compose` 直接失败，不能拿它做任何评测。
+
+2026-11-30 首次实测：`cell→base_link`（10.58 mm 垫片，`Unverified`）、
+`cell→camera_color_optical_frame`（平放 11×8 / 17 mm 棋盘 PnP，平面留出
+max 0.58 mm，`Partially verified`）、`tools.tcp_left`（法兰→指尖 53.53 mm，
+`Unverified`）。证据见
+[`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
 
 ## 3. 重新标定的触发条件
 

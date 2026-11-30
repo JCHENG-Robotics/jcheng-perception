@@ -35,6 +35,7 @@ cell:
     - The gripper or the TCP is replaced.
     - The camera, lens or resolution is changed.
 transforms: []
+tools: []
 
 # Measured entries look like the blocks below.  The values are placeholders,
 # not measurements; remove the leading "# " only after a real session.
@@ -78,20 +79,18 @@ transforms: []
 #       held_out_max_mm: 0.0
 #       samples: 0
 #
-#   - parent: base_link
+# tools:
+#   - name: tcp_left
+#     parent: flange_link        # dynamic parent; arm FK supplies the chain
 #     child: tcp_left
 #     method: caliper
 #     calibration_id: calib_tcp_left_20261201
 #     date: "2026-12-01"
 #     evidence: evidence/calibration_20261201_cell_frame/README.md
-#     verification: Partially verified
-#     matrix:                     # T_base_link_tcp_left
+#     verification: Unverified
+#     matrix:                     # T_flange_link_tcp_left
 #       - [1.0, 0.0, 0.0, 0.0]
 #       - [0.0, 1.0, 0.0, 0.0]
-#       - [0.0, 0.0, 1.0, 0.0]
+#       - [0.0, 0.0, 1.0, 0.05353]
 #       - [0.0, 0.0, 0.0, 1.0]
-#     residual:
-#       translation_rms_mm: 0.0
-#       rotation_rms_deg: 0.0
-#       held_out_max_mm: 0.0
-#       samples: 0
+#     note: physical gripper is not the URDF piper_x_with_gripper

@@ -1,0 +1,258 @@
+{
+  "bundle": "calibration_20261130_cell_frame",
+  "date": "2026-11-30",
+  "kind": "cell_frame_calibration",
+  "hardware_claimed": true,
+  "host": "AGX Orin 192.168.10.101",
+  "operator": "owner, on site",
+  "authorization_ref": "owner-directed static session in ZCode, 2026-11-30; no arm motion",
+  "robot": "agilex.piper-x",
+  "arm_role": "follower_left",
+  "cell_id": "cell_piper_x_20261130",
+  "calibration_ids": {
+    "cell_to_base": "calib_cell_to_base_20261130",
+    "cell_to_top": "calib_cell_to_top_20261130",
+    "tcp_left": "calib_tcp_left_20261130"
+  },
+  "cell": {
+    "origin": "table point under the base mounting-pattern centre",
+    "axes": "+X base forward, +Y base left, +Z up",
+    "table_z_m": 0.0,
+    "base_spacer_m": 0.01058,
+    "T_cell_base": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.01058
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "board": {
+    "squares": [
+      12,
+      9
+    ],
+    "inner_corners": [
+      11,
+      8
+    ],
+    "square_m": 0.017,
+    "thickness_m": 0.009,
+    "flat_and_rigid": true,
+    "A_cell_mm": [
+      325.0,
+      0.0
+    ],
+    "B_cell_mm": [
+      325.0,
+      17.0
+    ],
+    "C_cell_mm": [
+      342.0,
+      0.0
+    ]
+  },
+  "intrinsics": {
+    "camera": "top Gemini 335L CP2C8630023G /dev/video6 640x480 MJPG",
+    "views": 30,
+    "rms_px": 0.1642227505609841,
+    "K": [
+      [
+        366.48227303407725,
+        0.0,
+        322.8106993653774
+      ],
+      [
+        0.0,
+        369.1516157846233,
+        249.1101376213048
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "D": [
+      -0.052734516155638615,
+      0.3483639575022497,
+      -0.0004873470578038294,
+      0.0005890504721055756,
+      -1.1435362334907324
+    ],
+    "std_intrinsics": [
+      2.954615218551452,
+      1.2642092055594876,
+      1.2722434092108776,
+      5.421584252659898,
+      0.01973060763609429,
+      0.2809873850957218
+    ],
+    "rejected_first_burst": {
+      "views": 24,
+      "reason": "board nearly static; fx=546.5 fy=1033.5, impossible 1.9:1 aspect"
+    }
+  },
+  "extrinsics": {
+    "board_pose": "one flat pose, 88 inner corners",
+    "T_cell_cam": [
+      [
+        0.0666163040703777,
+        0.782413595118308,
+        -0.6191859447743043,
+        0.6094615155307236
+      ],
+      [
+        0.9977555951363625,
+        -0.05645642610551511,
+        0.036006170658321124,
+        0.08125949822487255
+      ],
+      [
+        -0.006785308105503775,
+        -0.6201948388413412,
+        -0.7844184606882199,
+        0.4628621338837308
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "camera_position_cell_m": [
+      0.6094615155307236,
+      0.08125949822487255,
+      0.4628621338837308
+    ],
+    "optical_axis_cell": [
+      -0.6191859447743043,
+      0.036006170658321124,
+      -0.7844184606882199
+    ],
+    "reprojection_rms_px": 0.20420916224091082,
+    "reprojection_max_px": 0.40815001016611757,
+    "plane_rms_mm": 0.29264546971195143,
+    "plane_max_mm": 0.581881508071411,
+    "cross_validation": [
+      {
+        "fold": 0,
+        "test_points": 22,
+        "reproj_rms_px": 0.2057435049510082,
+        "reproj_max_px": 0.2922665194374369,
+        "plane_rms_mm": 0.28910821215335414,
+        "plane_max_mm": 0.4482997970914387,
+        "pose_dtrans_mm": 0.5706918102007231,
+        "pose_drot_deg": 0.06324340797074318
+      },
+      {
+        "fold": 1,
+        "test_points": 22,
+        "reproj_rms_px": 0.22468826680452428,
+        "reproj_max_px": 0.3642303703838826,
+        "plane_rms_mm": 0.32356886029522924,
+        "plane_max_mm": 0.5634043870046702,
+        "pose_dtrans_mm": 0.49287723448947046,
+        "pose_drot_deg": 0.05433436297463203
+      },
+      {
+        "fold": 2,
+        "test_points": 22,
+        "reproj_rms_px": 0.20933237555798606,
+        "reproj_max_px": 0.425998895123783,
+        "plane_rms_mm": 0.3085988496826893,
+        "plane_max_mm": 0.5768277511012432,
+        "pose_dtrans_mm": 0.274971680827739,
+        "pose_drot_deg": 0.029021912329994067
+      },
+      {
+        "fold": 3,
+        "test_points": 22,
+        "reproj_rms_px": 0.20265090108180572,
+        "reproj_max_px": 0.380305137377402,
+        "plane_rms_mm": 0.28183763639209514,
+        "plane_max_mm": 0.48499121375785426,
+        "pose_dtrans_mm": 0.3860341654542216,
+        "pose_drot_deg": 0.042113228156856156
+      }
+    ]
+  },
+  "tcp": {
+    "physical_gripper": "not the URDF piper_x_with_gripper",
+    "flange_to_fingertip_mm": 53.53,
+    "centred": true,
+    "gap_closed_mm": 25.4,
+    "gap_open_mm": 126.53,
+    "stroke_mm": 101.13,
+    "T_flange_tcp": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.05353
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "verification": {
+    "cell_to_base": "Unverified",
+    "cell_to_top": "Partially verified",
+    "tcp_left": "Unverified"
+  },
+  "raw_data": {
+    "host_path": "~/Areas/robotics-lab/cell_frame_20261130/",
+    "top_intrinsics_images": 30,
+    "top_flat_image": "top_flat_extrinsic2.png",
+    "not_committed": "raw images remain outside the repository"
+  },
+  "hashes": {
+    "README.md": "sha256:2b1333e469c593565927c36d9cb8f23fbe319e35305bd2b2e0a1bcb4c7cd8e9a",
+    "top_intrinsics_result.json": "sha256:8f81777b25828c6769a123d60de92d27c763c7b6cee9f49d1ee912e10915b33f",
+    "top_extrinsic_result.json": "sha256:97d0b059467ee40e806f53707ef327a2c678d58128aa138db770be9fec68e797",
+    "top_flat_board_crop.png": "sha256:ffa56b7266df78170e298f1743d0d74f693adb7d0dfcb30459c0e76a4c2e9c77",
+    "wrist_board_20261130.png": "sha256:6b7d0f7216294e22d2dd6b4570582775c9ad9a7b3043b106c1460ef19381b822"
+  },
+  "notes": [
+    "No CAN frame was sent; follower disabled and outside the URDF envelope.",
+    "Camera exposure manually 200/gain 24; restored to auto after the session.",
+    "No image containing people is committed.",
+    "No absolute-accuracy claim; only the measured residuals are recorded."
+  ]
+}
