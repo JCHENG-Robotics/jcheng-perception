@@ -8,6 +8,13 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Documentation sync (2026-11-30): the suite on `main` is 142 ROS-free tests
+  (26 detector incl. the advisor backend, 22 systemd deploy, 17 tracking/fusion,
+  16 ore scene, remainder geometry/config/watchdog/status). README, ROADMAP and
+  ACCEPTANCE now record the systemd split stack (#10, merged 2026-11-30), the
+  Jazzy host default with a Humble Pi edge, the advisor client status
+  (offline + smoke only, **not deployed**) and the explicit v0.2.0 contract
+  waiver. No code, evidence or claim change.
 - Kernel socket buffers and the perception hold (2026-11-25): add
   `deploy/systemd/90-cyclonedds-rmem.conf` (4 MB/1 MB, applied by the installer
   with `sysctl --system`). The CycloneDDS XML `SocketReceiveBufferSize` is
@@ -72,7 +79,7 @@ their original narrative order.
   `jcheng-perception-fusion`, plus the required `wrist_tf`/`ext_tf`
   publishers) together with `jcheng-perception.target` and an `OnFailure` alert
   template, with host-side `docker exec` wrappers that force CycloneDDS/domain
-  0. Launch `respawn=True` is replaced by `Restart=always` (the 4 s watchdog
+  0 (merged 2026-11-30 as #10; 22 static deploy tests). Launch `respawn=True` is replaced by `Restart=always` (the 4 s watchdog
   exits 0 on purpose) and `RestartSec=2`; each unit has a finite restart budget
   of 10 starts / 300 s, after which it fails and `alert.sh` writes a journal
   `user.err` entry and

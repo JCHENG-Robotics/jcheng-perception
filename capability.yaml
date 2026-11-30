@@ -75,7 +75,16 @@ safety:
   - The planner must treat an empty target array as "no target", not as "hold".
 
 verification:
-  unit_tests: 93
+  unit_tests: 142
+  advisor_client:
+    passed: 2026-11-26 (offline unit tests + two-frame live HTTP smoke)
+    evidence: docs/ADVISOR.md
+    result: >-
+      JUDGE -> one sam3:<prompt> box; SKIP/NO_MASK -> empty; transport/protocol
+      errors -> DetectorError (no fabricated box). Live smoke 0.961 / 0.973.
+    caveats: >-
+      Not deployed in the running perception pipeline; capacity run processed
+      36/120 (30%) at 1 Hz, p50 4.44 s. Hardware validation Unverified.
   ore_scene_s1:
     passed: 2026-11-26 (offline only; no DDS/device/depth/motion)
     evidence: evidence/ore_scene_s1_20261126/
