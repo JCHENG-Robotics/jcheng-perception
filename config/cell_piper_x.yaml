@@ -69,7 +69,9 @@ transforms:
       10.58 mm. Four hand-guided touch points A/B/C/D verify it; the fit RMS
       is 4.7 mm and max 6.19 mm; leave-one-out worst is 8.83 mm. B and D
       (extended/side poses) carry ~10 mm hand-guided error, so the proposed
-      5 mm max is exceeded.
+      5 mm max is exceeded. Replaying this registered design translation
+      against the same four points gives max 10.6 mm / RMS 7.7 mm; the fit is
+      not used to redefine the cell axes.
 
   - parent: cell
     child: camera_color_optical_frame

@@ -1,8 +1,10 @@
 # 固定单元世界系（cell frame）
 
-> 状态：**离线脚手架，未在 PiPER X 实机测量**（2026-11-29）。本文定义的
-> `cell` 链是测量与登记格式，不是已完成的标定；所有未测量条目保持
-> `Verification: Unverified`。ArmPi 的标定结果**不迁移**到本单元。
+> 状态：**2026-11-30 实机测量 v0**。`cell→base_link`、`cell→top` 和腕部
+> 手眼为 `Partially verified`；TCP 与顶置/腕部链的世界锚点仍有已知缺口
+> （见 §7）。未测量条目保持 `Verification: Unverified`。ArmPi 的标定结果
+> **不迁移**到本单元。证据：
+> [`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
 
 ## 1. 目的与边界
 
@@ -10,7 +12,8 @@
 指标的公共参考。它解决的是“同一个点在相机、机械臂和数据集里各说各话”的
 问题，不解决：
 
-- 相机内参（在 `config/cameras.yaml` 与驱动 `CameraInfo`）；
+- 相机内参（运行时在 `config/cameras.yaml` 与驱动 `CameraInfo`；PiPER 单元
+  2026-11-30 的内参登记在证据 JSON，尚未接入运行时 `cameras.yaml`）；
 - 腕部手眼 `T_ee_cam` 的**静态化**：它是 `flange_link` 上的工具偏置，随姿态
   变化，登记在 `tools[]`，不进 `cell` 变换树；
 - 绝对精度（PiPER X 只有 ±0.1 mm 重复精度，没有绝对精度指标）；
@@ -23,9 +26,9 @@
 
 | 帧 | 含义 | 说明 |
 |---|---|---|
-| `cell` | 单元世界系根 | 原点在单元基准点；+X 操作员右侧，+Y 远离操作员，+Z 向上，右手系，单位 m |
+| `cell` | 单元世界系根 | 原点在**底座前边缘中心**（桌面 z=0）；+X 沿底座朝前，+Y 向左，+Z 向上，右手系，单位 m |
 | `base_link` | 左臂（follower）基座 | PiPER X 固定单元里左臂是执行臂；右臂是只读示教臂，**不进入**本变换树 |
-| `top_optical` | 顶置相机光学帧 | 以部署时驱动的 `frame_id` 为准；示例名不是硬编码 |
+| `top_optical` | 顶置相机光学帧 | 以部署时驱动的 `frame_id` 为准；PiPER 单元实测登记为 `camera_color_optical_frame`，示例名不是硬编码 |
 | `tcp_left` | 左臂工具中心点 | 夹爪指尖中点；不是法兰面 |
 
 矩阵约定与 `geometry.py` 一致：`p_parent = T_parent_child @ p_child`，行主序
@@ -178,8 +181,8 @@ python3 scripts/cell_frame.py fit-touch \
 
 ## 7. 验收标准（建议，待 Board 确认）
 
-以下阈值是**建议值**，不是已测量的承诺；正式值在第一次实机测量后由 Board
-设定并写入证据：
+以下阈值是**建议值**，不是已测量的承诺；2026-11-30 已做第一次实机测量，
+但正式阈值仍待 Board 确认并写入证据：
 
 | 检查 | 建议阈值 |
 |---|---|
@@ -197,7 +200,7 @@ python3 scripts/cell_frame.py fit-touch \
 
 | 检查 | 实测 | 结论 |
 |---|---|---|
-| `cell→base` 四点拟合 | RMS 4.7 mm，in-sample max 6.19 mm，留一 max 8.83 mm | 超过 5 mm；`Partially verified`，配置保留前边缘设计平移 |
+| `cell→base` 四点拟合 | RMS 4.7 mm，in-sample max 6.19 mm，留一 max 8.83 mm | 超过 5 mm；`Partially verified`，配置保留前边缘设计平移（该设计平移回放四点为 max 10.6 mm / RMS 7.7 mm） |
 | `cell→top` 平面 | RMS 0.293 mm，max 0.582 mm；4 折 max 0.577 mm | 在 5 mm 内 |
 | 顶置/腕部重投影 | 0.204 px / 0.117 px | 在 2 px 内 |
 | 腕部手眼固定板散布 | 3.12 mm max / 1.28 mm RMS，0.54°，225 帧 | 在 5 mm / 1° 内；`Partially verified`（绝对平移未交叉验证） |
