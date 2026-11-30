@@ -20,6 +20,14 @@ target pose for the arm planner.
 > motion integration are not. The host/GPU path builds on Jazzy and the Pi edge
 > stays on Humble (2026-11-28); the SAM3 + Qwen advisor client is offline-tested
 > and live-smoke-tested but **not deployed** in the pipeline.
+> **Fixed cell (2026-11-30):** the PiPER X cell-frame registry records a
+> measured cell datum, TCP, top-camera extrinsic and wrist intrinsics and a
+> measured wrist hand-eye; the cell frame misses its proposed 5 mm hold-out
+> gate (8.83 mm leave-one-out max) and stays **Partially verified**. The
+> top-camera planar cell-target solver agrees to 1.5 mm with an independent
+> top-camera measurement. The domain-42 uplink relay passes local two-context
+> tests; the real Pi/laptop topology and a systemd unit are **not deployed**.
+> None of these adds a motion command.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
 > **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free
@@ -117,6 +125,7 @@ jcheng-perception/
 │   ├── MODEL_ITERATION.md        # model iteration / hot reload / debugging
 │   ├── CALIBRATION.md            # reuse / update calibration
 │   ├── CELL_FRAME.md             # cell/world frame registry and SOP (Chinese)
+│   ├── RELAY.md                  # domain-42 uplink relay boundary and tests (Chinese)
 │   ├── templates/                 # evidence bundle templates
 │   ├── FAILURE_MODES.md          # faults and degradation
 │   ├── EVIDENCE.md               # verification record for this version
@@ -138,7 +147,8 @@ jcheng-perception/
 ├── scripts/
 │   ├── simulate_pipeline.py      # offline full-pipeline simulation
 │   ├── ore_scene.py              # offline ore S1 CLI
-│   ├── cell_frame.py             # cell frame validator/composer
+│   ├── cell_frame.py             # cell frame validator/composer/fit-touch
+│   ├── cell_target.py            # planar target in the cell frame (top camera)
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
 ├── tests/                        # 197 ROS-free tests
@@ -280,6 +290,24 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 > The aligned-depth topology is deployed; multi-pose/fixed-target accuracy and
 > TF lag during motion remain unverified. The current poses must not be used
 > for motion. The test sent no motion command.
+
+### 7.2 Fixed PiPER X cell (2026-11-30)
+
+| Item | Result |
+|---|---|
+| Cell frame (`cell -> base_link`) | Four hand-guided touch points A/B/C/D; fit RMS 4.7 mm, in-sample max 6.19 mm, leave-one-out max 8.83 mm; **Partially verified** (the proposed 5 mm max is exceeded). Cell origin is the base front-edge centre (front edge to `base_link` 56 mm) |
+| Top-camera extrinsic (`cell -> camera_color_optical_frame`) | One flat 11x8 / 17 mm chessboard pose; reprojection RMS 0.204 px, board-plane RMS 0.293 mm, 4-fold held-out max 0.577 mm; **Partially verified** |
+| Top-camera intrinsics | Gemini 335L 640x480 MJPG; RMS 0.164 px |
+| Wrist intrinsics | Gemini 305, 640x480 MJPG, 36 accepted views; `fx=369.732 / fy=369.880`, RMS 0.117 px; free and fixed-principal-point solves agree within 0.6% |
+| Wrist hand-eye (`flange_link -> camera`) | TSAI over a 7-waypoint adapter trajectory; 225 board detections (0.09 px median); 3.12 mm max / 1.28 mm RMS translation spread, 0.54° rotation spread; TSAI/PARK/HORAUD/DANIILIDIS agree within 1 mm; measured optical axis **25.5°** from flange z, not the nominal 30°; **Partially verified** (absolute translation is not cross-validated) |
+| TCP | Measured 150 mm full flange-to-fingertip offset; **Unverified** (the physical gripper is not the URDF `piper_x_with_gripper`) |
+| Planar cell target (top camera) | Two recorded images 76.5 mm apart in x and a 10-frame live run; the moved board agrees with the independent top-camera PnP to **1.5 mm** (5 mm gate); live static spread p95 0.087 mm / max 0.114 mm (a repeatability floor, not independent samples) |
+| Domain-42 uplink relay | Copies `CompressedImage` byte-for-byte with the capture stamp; 7 ROS-free config + 3 local Jazzy two-context tests (source domain 91 -> 42); sink must be 42; **not deployed** on the real Pi/laptop topology |
+
+> No CAN frame was sent for the cell measurement, TCP or top-camera work; the
+> follower was hand-guided in teach mode. The wrist hand-eye used a supervised
+> adapter trajectory. These are static calibration records, not a runtime TF
+> publisher, and the poses remain advisory.
 
 ## 8. Design boundaries
 
