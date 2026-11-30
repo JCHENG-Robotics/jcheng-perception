@@ -105,6 +105,7 @@ jcheng-perception/
 │   ├── ORE_SCENE_EVALUATION.md   # 评测协议
 │   ├── ORE_SCENE_S1.md           # S1 验证报告
 │   └── adr/
+├── deploy/systemd/               # Pi 宿主机的 split 三进程 systemd unit
 ├── ros2_ws/src/
 │   ├── jcheng_perception_msgs/   # 临时 IDL（M2 提升到 jcheng-interfaces）
 │   ├── jcheng_perception_core/   # 纯 Python，无 ROS 依赖

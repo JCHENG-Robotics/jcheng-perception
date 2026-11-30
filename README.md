@@ -120,6 +120,7 @@ jcheng-perception/
 │   ├── ORE_SCENE_EVALUATION.md   # evaluation protocol (Chinese)
 │   ├── ORE_SCENE_S1.md           # S1 validation report (Chinese)
 │   └── adr/
+├── deploy/systemd/               # split-stack systemd units for the Pi host
 ├── ros2_ws/src/
 │   ├── jcheng_perception_msgs/   # provisional IDL (M2 promotes to jcheng-interfaces)
 │   ├── jcheng_perception_core/   # pure Python, no ROS dependency
