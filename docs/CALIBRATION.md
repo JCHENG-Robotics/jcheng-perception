@@ -84,6 +84,7 @@ D = [0.14971375, -0.44610982, 6.162e-06, -0.00012207, 0.34121030]
 | 相机话题、光学帧、内参回退、深度噪声/量程 | `config/cameras.yaml` |
 | 腕部总线实测 TF、手眼矩阵、伺服映射 | `config/wrist_tf.yaml` |
 | 外机位静态回退 `T_base_front` | `config/frames.yaml` |
+| 固定单元世界系 `cell` 链（PiPER X） | `config/cell_piper_x.yaml`；模板 `config/cell_piper_x.example.yaml` |
 | 合成场景内参/话题 | `config/cameras_synthetic.yaml` |
 | 融合/方向/合并参数 | `config/fusion.yaml` |
 
@@ -91,13 +92,34 @@ D = [0.14971375, -0.44610982, 6.162e-06, -0.00012207, 0.34121030]
 `wrist_tf` 实时发布。缺失 TF 时观测被丢弃。启动 `wrist_tf` 前需 source 厂商
 工作区（`ros_robot_controller_msgs`）。
 
+PiPER X 固定单元的 `cell` 链（`cell → base_link → camera_color_optical_frame`）
+见 [CELL_FRAME.md](CELL_FRAME.md)；TCP 是 `tools.tcp_left` 的工具偏置，不在
+静态 cell 树里。ArmPi 的外参和手眼值**不迁移**到该单元；在 `cell` 链没有
+实测边之前，`scripts/cell_frame.py compose` 直接失败，不能拿它做任何评测。
+
+2026-11-30 首次实测（前边缘基准）：`cell→base_link` 为前边缘到 base_link
+56 mm + 10.58 mm 垫片；四个手导触点拟合 RMS 4.7 mm、留一 max 8.83 mm
+（`Partially verified`）。`cell→camera_color_optical_frame`：顶置相机在
+机械臂正前方无横向偏移，相机 y=0（PnP -3.7 mm），平面 max 0.58 mm
+（`Partially verified`）。`tools.tcp_left`：完整法兰→指尖 **150 mm**
+（53.53 mm 只是手指长度，`Unverified`）。腕部相机内参也已测：Gemini 305
+`CV2F861000LH`，36 视角，`fx=369.73 / fy=369.88`，重投影 RMS 0.117 px
+（`Partially verified`）。腕部手眼同一天用 TSAI 解出：j4 15.7–32.0°、
+j5 −10.1–18.0°（28° 俯仰）七段轨迹，225 帧固定板散布 3.12 mm / 0.54°，
+登记为 `tools.wrist_camera_left`，轴倾角实测 **25.5°**（名义 30° 未确认，
+`Partially verified`；绝对平移未交叉验证，见证据 §7）。
+证据见
+[`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
+
 ## 3. 重新标定的触发条件
 
 - 相机支架松动、碰撞、重新安装；
 - 更换相机/镜头/分辨率；
 - 深度-彩色对齐参数变化；
 - 固定目标在 base 下的残差持续超过误差预算；
-- 外机位静态标定后底盘/云台结构改动。
+- 外机位静态标定后底盘/云台结构改动；
+- 单元基准、桌面、夹具或顶置相机支架改动（见 `cell` 链的
+  `invalidation_triggers`）。
 
 腕相机手眼流程见 `jcheng-manipulation/docs/phase2/CALIBRATION.md`；外机位
 流程见 `evidence/calibration/20261120/` 与

@@ -1,0 +1,203 @@
+"""Cross-checks between the registered PiPER cell chain and its evidence.
+
+``config/cell_piper_x.yaml`` is the number source consumers read. These tests
+guard it against drift from the 2026-11-30 measurement it cites: the four touch
+points, the fitted ``T_cell_base``, the top-camera extrinsic and the wrist
+hand-eye must still agree.
+
+The FK chain below is ``base_link -> link6`` (flange) from the PiPER X
+description, with every joint sign positive; it reproduces the recorded touch
+points to <= 0.3 mm. The physical gripper is not the URDF
+``piper_x_with_gripper``: the TCP is the measured 150 mm tool offset on the
+flange, applied after the FK.
+"""
+
+import json
+import math
+
+import numpy as np
+import pytest
+
+from helpers import REPO_ROOT
+from jcheng_perception_core.cell_fit import fit_cell_transform, load_touch_points
+from jcheng_perception_core.cell_frame import load_cell_frame, transform_between
+
+CONFIG = REPO_ROOT / 'config' / 'cell_piper_x.yaml'
+EVIDENCE = REPO_ROOT / 'evidence' / 'calibration_20261130_cell_frame'
+TOOL_OFFSET_M = 0.150
+
+# piper_x_description.urdf, base_link -> link6 (flange). All joint signs
+# positive; verified against the four touch points to <= 0.3 mm.
+CHAIN = (
+    (np.array([0.0, 0.0, 0.123]), (0.0, 0.0, np.pi)),
+    (np.array([0.0, 0.0, 0.0]), (-np.pi / 2, -3.005806, -np.pi)),
+    (np.array([0.28503, 0.0, 0.0]), (0.0, 0.0, 2.8380798)),
+    (np.array([0.27364, 0.0, 0.0]), (0.0, 0.0, 0.0806342)),
+    (np.array([0.07466, 0.0, 0.0]), (-np.pi / 2, np.pi / 2, 0.0)),
+    (np.array([0.0, -0.035, 0.0]), (np.pi / 2, 0.0, 0.0)),
+)
+
+
+def _rot(roll, pitch, yaw):
+    """Return the fixed-axis roll/pitch/yaw rotation matrix."""
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    rx = np.array([[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]])
+    ry = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]])
+    rz = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]])
+    return rz @ ry @ rx
+
+
+def _hom(matrix, translation):
+    """Return a 4x4 homogeneous transform."""
+    transform = np.eye(4)
+    transform[:3, :3] = matrix
+    transform[:3, 3] = translation
+    return transform
+
+
+def _rz(angle):
+    """Return a rotation about z."""
+    return _rot(0.0, 0.0, angle)
+
+
+def fk_flange(joints_deg):
+    """Return ``T_base_flange`` for bus-measured joint angles in degrees."""
+    transform = np.eye(4)
+    for index, (xyz, rpy) in enumerate(CHAIN):
+        transform = transform @ _hom(_rot(*rpy), xyz)
+        transform = transform @ _hom(_rz(math.radians(joints_deg[index])),
+                                    np.zeros(3))
+    return transform
+
+
+def fk_tcp(joints_deg):
+    """Return ``T_base_tcp`` with the measured 150 mm tool offset."""
+    return fk_flange(joints_deg) @ _hom(np.eye(3), [0.0, 0.0, TOOL_OFFSET_M])
+
+
+def _evidence(name):
+    """Load one evidence JSON file."""
+    return json.loads((EVIDENCE / name).read_text())
+
+
+def _registry():
+    """Load the measured registry."""
+    return load_cell_frame(CONFIG)
+
+
+def _edge(cell, child):
+    """Return the registered edge whose child is ``child``."""
+    for edge in cell.edges:
+        if edge.child == child:
+            return edge
+    raise AssertionError('no registered edge to {}'.format(child))
+
+
+def test_fk_reproduces_the_recorded_touch_points():
+    """The kinematics copy still maps the recorded joints to the recorded base."""
+    for entry in _evidence('touch_points.json')['points']:
+        estimated = fk_tcp(entry['joints_deg'])[:3, 3]
+        error_mm = np.linalg.norm(estimated - np.array(entry['base'])) * 1e3
+        assert error_mm <= 0.5, (
+            'point {}: FK/base mismatch {:.3f} mm'.format(
+                entry['label'], error_mm))
+
+
+def test_registered_cell_base_is_the_documented_design_datum():
+    """The registered edge is the design translation, not the four-point fit."""
+    cell = _registry()
+    transform = transform_between(cell, 'cell', 'base_link')
+    expected = _hom(np.eye(3), [-0.056, 0.0, 0.01058])
+    assert np.abs(transform - expected).max() <= 1e-12
+
+
+def test_touch_point_fit_reproduces_the_recorded_residual():
+    """The four-point fit still scores what the registry claims it scored."""
+    points, _ = load_touch_points(EVIDENCE / 'touch_points.json')
+    fit = fit_cell_transform(points)
+    recorded = _evidence('cell_fit_result.json')
+    assert fit.translation_rms_mm == pytest.approx(
+        recorded['translation_rms_mm'], abs=0.01)
+    assert fit.translation_max_mm == pytest.approx(
+        recorded['translation_max_mm'], abs=0.01)
+    assert fit.rotation_rms_deg == pytest.approx(
+        recorded['rotation_rms_deg'], abs=0.01)
+
+
+def test_registered_design_datum_stays_within_the_known_hand_guided_error():
+    """Replaying the registered design datum exposes the recorded B/D error."""
+    cell = _registry()
+    transform = transform_between(cell, 'cell', 'base_link')
+    errors_mm = []
+    for entry in _evidence('touch_points.json')['points']:
+        tcp = fk_tcp(entry['joints_deg'])[:3, 3]
+        estimated = transform @ np.array([*tcp, 1.0])
+        errors_mm.append(
+            np.linalg.norm(estimated[:3] - np.array(entry['cell'])) * 1e3)
+    errors_mm = np.asarray(errors_mm)
+    # B and D carry ~10 mm of hand-guided positioning error; the design datum
+    # is kept because four noisy points must not redefine the cell axes.
+    assert errors_mm.max() <= 11.0
+    assert math.sqrt(float(np.mean(errors_mm ** 2))) <= 8.0
+
+
+def test_registered_residuals_match_the_fitted_evidence():
+    """The residual block fields agree with the recorded fit."""
+    cell = _registry()
+    fit = _evidence('cell_fit_result.json')
+    residual = _edge(cell, 'base_link').residual
+    assert residual is not None
+    assert residual.samples == fit['samples'] == 4
+    assert abs(residual.translation_rms_mm
+               - fit['translation_rms_mm']) <= 0.05
+    assert abs(residual.rotation_rms_deg - fit['rotation_rms_deg']) <= 0.05
+    assert abs(residual.held_out_max_mm - fit['held_out_max_mm']) <= 0.05
+
+
+def test_replaying_the_registry_reproduces_the_leave_one_out_worst_point():
+    """The recorded leave-one-out worst point is still reproducible."""
+    points, _ = load_touch_points(EVIDENCE / 'touch_points.json')
+    worst_mm = 0.0
+    for index in range(len(points)):
+        fit = fit_cell_transform(
+            [point for other, point in enumerate(points) if other != index],
+            [points[index]])
+        worst_mm = max(worst_mm, fit.holdout_max_mm)
+    recorded = _evidence('cell_fit_result.json')['held_out_max_mm']
+    assert worst_mm == pytest.approx(recorded, abs=0.01)
+
+
+def test_top_extrinsic_matches_the_evidence():
+    """The registered top extrinsic is the measured matrix, not a stale edit."""
+    cell = _registry()
+    evidence = _evidence('top_extrinsic_result.json')
+    matrix = _edge(cell, 'camera_color_optical_frame').matrix
+    assert np.abs(matrix - np.array(evidence['T_cell_cam'])).max() <= 1e-9
+    rotation = matrix[:3, :3]
+    assert np.allclose(rotation @ rotation.T, np.eye(3), atol=1e-6)
+    assert np.linalg.det(rotation) == pytest.approx(1.0, abs=1e-9)
+    residual = _edge(cell, 'camera_color_optical_frame').residual
+    assert residual is not None
+    assert abs(residual.translation_rms_mm
+               - evidence['plane_rms_mm']) <= 0.01
+    worst_fold = max(entry['plane_max_mm']
+                     for entry in evidence['cross_validation'])
+    assert abs(residual.held_out_max_mm - worst_fold) <= 0.01
+
+
+def test_tcp_and_handeye_tools_match_the_evidence():
+    """The two tool offsets are the measured 150 mm TCP and the TSAI result."""
+    cell = _registry()
+    tools = {tool.name: tool for tool in cell.tools}
+    tcp = tools['tcp_left'].matrix
+    assert np.abs(tcp - _hom(np.eye(3), [0.0, 0.0, TOOL_OFFSET_M])).max() == 0.0
+
+    handeye = _evidence('handeye_result.json')
+    wrist = tools['wrist_camera_left'].matrix
+    measured = np.array(handeye['T_flange_cam']).reshape(4, 4)
+    assert np.abs(wrist - measured).max() <= 1e-6
+    axis = wrist[:3, :3] @ np.array([0.0, 0.0, 1.0])
+    tilt_deg = math.degrees(math.acos(float(np.clip(axis[2], -1.0, 1.0))))
+    assert abs(tilt_deg - handeye['axis_tilt_from_flange_z_deg']) <= 0.1

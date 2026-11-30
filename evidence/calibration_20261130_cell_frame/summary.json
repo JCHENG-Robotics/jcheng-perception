@@ -1,0 +1,517 @@
+{
+  "bundle": "calibration_20261130_cell_frame",
+  "date": "2026-11-30",
+  "kind": "cell_frame_calibration",
+  "hardware_claimed": true,
+  "host": "ckw@192.168.5.31:22",
+  "operator": "owner, on site",
+  "authorization_ref": "owner-directed static/teach session; \u00a77 wrist hand-eye run executed through the preview-gated operator adapter",
+  "robot": "agilex.piper-x",
+  "arm_role": "follower_left",
+  "cell_id": "cell_piper_x_20261130",
+  "calibration_ids": {
+    "cell_to_base": "calib_cell_to_base_20261130",
+    "cell_to_top": "calib_cell_to_top_20261130",
+    "tcp_left": "calib_tcp_left_20261130",
+    "top_intrinsics": "calib_piper_top_20261130",
+    "left_wrist_intrinsics": "calib_piper_left_wrist_20261130",
+    "flange_to_left_wrist": "calib_flange_left_wrist_20261130"
+  },
+  "cell": {
+    "origin": "table point under the base front edge centre",
+    "axes": "+X forward, +Y left, +Z up",
+    "table_z_m": 0.0,
+    "base_front_edge_to_base_link_m": 0.056,
+    "base_spacer_m": 0.01058,
+    "T_cell_base": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        -0.056
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.01058
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "operator_y_convention": "operator y positive right; cell_y = -operator_y"
+  },
+  "board": {
+    "squares": [
+      12,
+      9
+    ],
+    "inner_corners": [
+      11,
+      8
+    ],
+    "square_m": 0.017,
+    "thickness_m": 0.009,
+    "flat_and_rigid": true,
+    "A_cell_m": [
+      0.325,
+      -0.085,
+      0.009
+    ],
+    "B_cell_m": [
+      0.325,
+      -0.068,
+      0.009
+    ],
+    "C_cell_m": [
+      0.342,
+      -0.085,
+      0.009
+    ],
+    "centre_cell_m": [
+      0.41,
+      0.0,
+      0.009
+    ],
+    "board_edge_original_mm": {
+      "A": [
+        325,
+        0
+      ],
+      "B": [
+        325,
+        17
+      ],
+      "C": [
+        342,
+        0
+      ]
+    },
+    "note": "board centre on the arm/camera centreline; the original board-edge y=0/17 mm map to cell y=-85/-68 mm"
+  },
+  "intrinsics": {
+    "camera": "top Gemini 335L CP2C8630023G /dev/video6 640x480 MJPG",
+    "views": 30,
+    "rms_px": 0.1642227505609841,
+    "K": [
+      [
+        366.48227303407725,
+        0.0,
+        322.8106993653774
+      ],
+      [
+        0.0,
+        369.1516157846233,
+        249.1101376213048
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "D": [
+      -0.052734516155638615,
+      0.3483639575022497,
+      -0.0004873470578038294,
+      0.0005890504721055756,
+      -1.1435362334907324
+    ],
+    "std_intrinsics": [
+      2.954615218551452,
+      1.2642092055594876,
+      1.2722434092108776,
+      5.421584252659898,
+      0.01973060763609429,
+      0.2809873850957218
+    ],
+    "rejected_first_burst": {
+      "views": 24,
+      "reason": "board nearly static; fx=546.5 fy=1033.5, impossible 1.9:1 aspect"
+    }
+  },
+  "extrinsics": {
+    "board_pose": "one flat pose, board centre y=0, A at cell y=-85 mm, 88 inner corners",
+    "T_cell_cam": [
+      [
+        0.0666163040703777,
+        0.782413595118308,
+        -0.6191859447743043,
+        0.6094615155307236
+      ],
+      [
+        0.9977555951363625,
+        -0.05645642610551511,
+        0.036006170658321124,
+        0.0
+      ],
+      [
+        -0.006785308105503775,
+        -0.6201948388413412,
+        -0.7844184606882199,
+        0.4628621338837308
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "camera_position_cell_m": [
+      0.6094615155307236,
+      0.0,
+      0.4628621338837308
+    ],
+    "optical_axis_cell": [
+      -0.6191859447743043,
+      0.036006170658321124,
+      -0.7844184606882199
+    ],
+    "reprojection_rms_px": 0.20420916224091082,
+    "reprojection_max_px": 0.40815001016611757,
+    "plane_rms_mm": 0.29264546971195143,
+    "plane_max_mm": 0.581881508071411,
+    "cross_validation": [
+      {
+        "fold": 0,
+        "test_points": 22,
+        "reproj_rms_px": 0.2057435049510082,
+        "reproj_max_px": 0.2922665194374369,
+        "plane_rms_mm": 0.28910821215335414,
+        "plane_max_mm": 0.4482997970914387,
+        "pose_dtrans_mm": 0.5706918102007231,
+        "pose_drot_deg": 0.06324340797074318
+      },
+      {
+        "fold": 1,
+        "test_points": 22,
+        "reproj_rms_px": 0.22468826680452428,
+        "reproj_max_px": 0.3642303703838826,
+        "plane_rms_mm": 0.32356886029522924,
+        "plane_max_mm": 0.5634043870046702,
+        "pose_dtrans_mm": 0.49287723448947046,
+        "pose_drot_deg": 0.05433436297463203
+      },
+      {
+        "fold": 2,
+        "test_points": 22,
+        "reproj_rms_px": 0.20933237555798606,
+        "reproj_max_px": 0.425998895123783,
+        "plane_rms_mm": 0.3085988496826893,
+        "plane_max_mm": 0.5768277511012432,
+        "pose_dtrans_mm": 0.274971680827739,
+        "pose_drot_deg": 0.029021912329994067
+      },
+      {
+        "fold": 3,
+        "test_points": 22,
+        "reproj_rms_px": 0.20265090108180572,
+        "reproj_max_px": 0.380305137377402,
+        "plane_rms_mm": 0.28183763639209514,
+        "plane_max_mm": 0.48499121375785426,
+        "pose_dtrans_mm": 0.3860341654542216,
+        "pose_drot_deg": 0.042113228156856156
+      }
+    ],
+    "pnp_camera_y_m": -0.003740501772,
+    "camera_y_note": "bracket directly in front of the arm, no lateral offset; y recorded 0"
+  },
+  "tcp": {
+    "physical_gripper": "not the URDF piper_x_with_gripper",
+    "flange_to_fingertip_mm": 150.0,
+    "finger_length_mm": 53.53,
+    "centred": true,
+    "gap_closed_mm": 25.4,
+    "gap_open_mm": 126.53,
+    "stroke_mm": 101.13,
+    "T_flange_tcp": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.15
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "verification": {
+    "cell_to_base": "Partially verified",
+    "cell_to_top": "Partially verified",
+    "top_intrinsics": "Partially verified",
+    "left_wrist_intrinsics": "Partially verified",
+    "tcp_left": "Unverified",
+    "flange_to_left_wrist": "Partially verified"
+  },
+  "raw_data": {
+    "host": "ckw@192.168.5.31:22",
+    "host_path": "~/Areas/robotics-lab/cell_frame_20261130/",
+    "top_intrinsics_images": 30,
+    "wrist_intrinsics_images": 40,
+    "wrist_accepted": 36,
+    "top_flat_image": "top_flat_extrinsic2.png",
+    "touch_points": "touch_points.json",
+    "cell_fit": "cell_fit_result.json",
+    "not_committed": "raw images remain outside the repository",
+    "handeye_run": "handeye/ (plan5, trajectory5, frames, pnp5, handeye5)"
+  },
+  "hashes": {
+    "README.md": "sha256:d1c9f47083f4d734aaebc896ff9a22b8b6e91051200169e4ade238dd3915236e",
+    "top_intrinsics_result.json": "sha256:8f81777b25828c6769a123d60de92d27c763c7b6cee9f49d1ee912e10915b33f",
+    "top_extrinsic_result.json": "sha256:1a1d356ecfc69cde352f000c476f37f435827242aaf524de4633521ea18a3b16",
+    "wrist_intrinsics_result.json": "sha256:25dad4943e3c5063b11d07f41bc105f51fa6148b1f2b457fcfafb222ff1d4c8b",
+    "touch_points.json": "sha256:17f5b696191dd8834c827dc0188970704e061b3f9162a81431a4dce170656e8e",
+    "cell_fit_result.json": "sha256:29b9d3af5148ddb96f6c1bfd392ca69e5ae3bd5b2d5ee754aaafddee4b8e5b64",
+    "top_flat_board_crop.png": "sha256:ffa56b7266df78170e298f1743d0d74f693adb7d0dfcb30459c0e76a4c2e9c77",
+    "wrist_board_20261130.png": "sha256:6b7d0f7216294e22d2dd6b4570582775c9ad9a7b3043b106c1460ef19381b822",
+    "handeye_result.json": "sha256:5c9c437bc337eda3bfe65eff55371338749a69387ed8b389427a2b1946b21b26",
+    "handeye_process.py": "sha256:8fae735719562bbba4ea748da32d98ec7bb08b9dcb22588919d3acf957aea4d2"
+  },
+  "notes": [
+    "No CAN motion frame was sent; the follower was hand-guided in teach mode.",
+    "The operator-side capture service started later, connected:false, episodes:0, held /dev/video14 until it exited cleanly.",
+    "The top camera bracket is directly in front of the arm; PnP y=-3.7 mm recorded as 0.",
+    "The physical gripper is not the URDF model; 150 mm is the full tool, 53.53 mm the finger length.",
+    "No absolute-accuracy claim; only measured residuals are recorded.",
+    "Wrist hand-eye measured 2026-11-30 (TSAI, 225 frames, 3.12 mm board spread); optical axis 25.5 deg from the flange axis, not the nominal 30 deg mount."
+  ],
+  "wrist_intrinsics": {
+    "camera": "left_wrist Gemini 305 CV2F861000LH /dev/video14 640x480 MJPG",
+    "views": 36,
+    "rms_px": 0.11657933207574393,
+    "K": [
+      [
+        369.73211057516846,
+        0.0,
+        319.1875162806536
+      ],
+      [
+        0.0,
+        369.87989731068683,
+        240.87457657482128
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "D": [
+      -0.016653985225859282,
+      0.005411507444788635,
+      0.00040284717689740435,
+      0.0006733450813300795,
+      0.002887398597608087
+    ],
+    "std_intrinsics": [
+      0.9597011150739225,
+      0.9553737437760693,
+      0.32146484591322366,
+      0.36808526359729,
+      0.0018592452804769258,
+      0.007401222896718094
+    ],
+    "fixed_principal_point": {
+      "K": [
+        [
+          367.5236394711209,
+          0.0,
+          319.5
+        ],
+        [
+          0.0,
+          367.64711574761964,
+          239.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "D": [
+        -0.016467743588507253,
+        0.0036378260678646486,
+        -4.336898151535219e-05,
+        0.0008960075922819053,
+        0.004589260480619014
+      ],
+      "rms_px": 0.11694772093393015,
+      "std_intrinsics": [
+        0.6256574085947081,
+        0.6266484377842699,
+        0.0,
+        0.0,
+        0.0018331466717844752,
+        0.007254754958522461
+      ]
+    },
+    "rejected_attempts": [
+      {
+        "views": 30,
+        "reason": "two flat poses only; free solve fx=185.5, degenerate"
+      },
+      {
+        "views": 30,
+        "reason": "all frames static (0 px shift); no orientation variation"
+      }
+    ],
+    "calibration_id": "calib_piper_left_wrist_20261130"
+  },
+  "host_note": "session started on 192.168.10.101; the Orin moved to the 192.168.5.x USB-Ethernet network; the new SSH host key was confirmed and trusted",
+  "touch_points": {
+    "file": "touch_points.json",
+    "fit_file": "cell_fit_result.json",
+    "fit_matrix": [
+      [
+        0.9998334810318439,
+        0.017147341855947178,
+        0.006243306417428012,
+        -0.05143049885053408
+      ],
+      [
+        -0.017149432573630136,
+        0.9998528980438011,
+        0.00028148857022895925,
+        0.004139702677577727
+      ],
+      [
+        -0.006237561234098597,
+        -0.00038851085948489065,
+        0.9999804707538857,
+        0.014485371219016573
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "fit_translation_rms_mm": 4.692394813643836,
+    "fit_translation_max_mm": 6.193396412552465,
+    "fit_rotation_proxy_deg": 1.766958177612956,
+    "held_out_max_mm": 8.83,
+    "leave_one_out": [
+      {
+        "label": "A",
+        "holdout_max_mm": 6.18,
+        "fit_translation_rms_mm": 4.46
+      },
+      {
+        "label": "B",
+        "holdout_max_mm": 8.83,
+        "fit_translation_rms_mm": 3.38
+      },
+      {
+        "label": "C",
+        "holdout_max_mm": 7.6,
+        "fit_translation_rms_mm": 4.69
+      },
+      {
+        "label": "D",
+        "holdout_max_mm": 6.46,
+        "fit_translation_rms_mm": 4.55
+      }
+    ],
+    "note": "hand-guided; B and D carry ~10 mm positioning error"
+  },
+  "wrist_hand_eye": {
+    "parent": "flange_link",
+    "child": "wrist_camera_color_optical_frame",
+    "method": "hand_eye",
+    "algorithm": "cv2.calibrateHandEye TSAI",
+    "poses": 7,
+    "frames_used": 39,
+    "detections": 225,
+    "joint_range_deg": {
+      "j4": [
+        15.65,
+        32.02
+      ],
+      "j5": [
+        -10.07,
+        17.99
+      ],
+      "j6": [
+        11.98,
+        11.98
+      ]
+    },
+    "T_flange_cam": [
+      [
+        0.9970785376765753,
+        0.0712695254392047,
+        0.027478072137846313,
+        -0.010095567001808858
+      ],
+      [
+        -0.07615881231161421,
+        0.9000414671348013,
+        0.42909811552268384,
+        -0.05840765482727774
+      ],
+      [
+        0.005850214699175601,
+        -0.4299372188837631,
+        0.9028398323105095,
+        0.037708546627721315
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "board_spread_max_mm": 3.12,
+    "board_spread_rms_mm": 1.28,
+    "board_rot_spread_deg": 0.54,
+    "method_agreement_mm": 1.0,
+    "leave_one_segment_out_max_mm": 1.0,
+    "axis_tilt_from_flange_z_deg": 25.47,
+    "nominal_mount_deg": 30.0,
+    "cross_check": {
+      "top_camera_rotation_delta_deg": 1.72,
+      "top_camera_translation_delta_mm": [
+        30.5,
+        43.8,
+        -6.1
+      ],
+      "board_position_gap_mm": [
+        28.0,
+        10.66,
+        41.09
+      ],
+      "note": "world-anchor gap: the top-camera translation is tape/centreline anchored and the board moved between sessions; the wrist transform uses relative motion only"
+    },
+    "result_file": "handeye_result.json"
+  }
+}

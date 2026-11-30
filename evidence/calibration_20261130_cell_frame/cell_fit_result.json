@@ -1,0 +1,57 @@
+{
+  "matrix": [
+    [
+      0.9998334810318439,
+      0.017147341855947178,
+      0.006243306417428012,
+      -0.05143049885053408
+    ],
+    [
+      -0.017149432573630136,
+      0.9998528980438011,
+      0.00028148857022895925,
+      0.004139702677577727
+    ],
+    [
+      -0.006237561234098597,
+      -0.00038851085948489065,
+      0.9999804707538857,
+      0.014485371219016573
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "translation_rms_mm": 4.692394813643836,
+  "translation_max_mm": 6.193396412552465,
+  "rotation_rms_deg": 1.766958177612956,
+  "samples": 4,
+  "mean_radius_mm": 152.10839992113492,
+  "note": "four hand-guided touch points; B and D carry ~10 mm positioning error; leave-one-out worst 8.83 mm (B)",
+  "leave_one_out": [
+    {
+      "label": "A",
+      "holdout_max_mm": 6.18,
+      "fit_translation_rms_mm": 4.46
+    },
+    {
+      "label": "B",
+      "holdout_max_mm": 8.83,
+      "fit_translation_rms_mm": 3.38
+    },
+    {
+      "label": "C",
+      "holdout_max_mm": 7.6,
+      "fit_translation_rms_mm": 4.69
+    },
+    {
+      "label": "D",
+      "holdout_max_mm": 6.46,
+      "fit_translation_rms_mm": 4.55
+    }
+  ],
+  "held_out_max_mm": 8.83
+}

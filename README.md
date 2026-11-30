@@ -98,6 +98,8 @@ jcheng-perception/
 │   ├── fusion.yaml               # association / filtering / phase priors
 │   ├── fusion_demo.yaml
 │   ├── frames.yaml               # external static extrinsic fallback
+│   ├── cell_piper_x.example.yaml # cell/world frame registry (template)
+│   ├── cell_piper_x.yaml         # measured cell registry (2026-11-30)
 │   ├── gpu.yaml                  # real GPU model path (Ultralytics)
 │   ├── gpu_mock.yaml             # model-free demo
 │   ├── gpu_onnx.example.yaml     # ONNX Runtime CPU
@@ -114,6 +116,8 @@ jcheng-perception/
 │   ├── DEPLOYMENT.md             # Pi 5 + laptop deployment
 │   ├── MODEL_ITERATION.md        # model iteration / hot reload / debugging
 │   ├── CALIBRATION.md            # reuse / update calibration
+│   ├── CELL_FRAME.md             # cell/world frame registry and SOP (Chinese)
+│   ├── templates/                 # evidence bundle templates
 │   ├── FAILURE_MODES.md          # faults and degradation
 │   ├── EVIDENCE.md               # verification record for this version
 │   ├── ORE_SCENE_RESEARCH.md     # ore scene research (Chinese)
@@ -133,9 +137,10 @@ jcheng-perception/
 ├── scripts/
 │   ├── simulate_pipeline.py      # offline full-pipeline simulation
 │   ├── ore_scene.py              # offline ore S1 CLI
+│   ├── cell_frame.py             # cell frame validator/composer
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 142 ROS-free tests (current main)
+├── tests/                        # 182 ROS-free tests
 └── capability.yaml
 ```
 
@@ -314,6 +319,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - [SAM3 + Qwen advisory client](docs/ADVISOR.md)
 - [Model iteration](docs/MODEL_ITERATION.md)
 - [Calibration](docs/CALIBRATION.md)
+- [Cell/world frame](docs/CELL_FRAME.md)
 - [Failure modes](docs/FAILURE_MODES.md)
 - [Hardware bring-up record](docs/HARDWARE_BRINGUP.md)
 - [Verification evidence](docs/EVIDENCE.md)

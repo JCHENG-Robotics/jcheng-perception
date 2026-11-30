@@ -8,6 +8,72 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist hand-eye (2026-11-30): TSAI `flange_link -> camera` from a
+  preview-gated 7-waypoint adapter trajectory (29.7 s, j4 15.7-32.0°, j5
+  -10.1-18.0° pitch, j6 fixed 12°). 225 board detections over the run
+  (0.09 px median reprojection) map the fixed board to one `base_link` pose
+  with 3.12 mm max / 1.28 mm RMS translation spread and 0.54° rotation spread;
+  TSAI/PARK/HORAUD/DANIILIDIS agree within 1 mm and leave-one-segment-out
+  varies by at most 1 mm. The measured optical axis is **25.5°** from the
+  flange z axis, not the nominal 30° mount. Recorded as
+  `tools.wrist_camera_left` (`Partially verified`; absolute translation is not
+  cross-validated — the top-camera and wrist chains differ by (28, 11, 41) mm
+  in board position, a world-anchor gap, and the board moved between sessions).
+  A first 5-pose / ~15° attempt was rejected by OpenCV TSAI
+  (`Not enough informative motions`) and returned identity; a plan with 12°
+  j4/j5 steps was also too small. Evidence:
+  `evidence/calibration_20261130_cell_frame/`.
+- Cell frame correction (2026-11-30): the cell origin is the **base front
+  edge centre** (front edge to `base_link` 56 mm); `T_cell_base` x=-0.056,
+  z=+0.01058. Four hand-guided touch points give fit RMS 4.7 mm, in-sample
+  max 6.19 mm and leave-one-out max 8.83 mm (`Partially verified`; the
+  proposed 5 mm max is exceeded). The TCP is the measured **150 mm** full
+  flange-to-fingertip offset; 53.53 mm is the finger length only. The
+  top-camera board is centred on the arm/camera centreline and the bracket has
+  no lateral offset, so `T_cell_cam` y=0 (PnP -3.7 mm); the rotation and
+  residuals are unchanged. The wrist camera is at the wrist, nominally 30°
+  down; its hand-eye was still uncalibrated at this point (calibrated later,
+  see above; measured 25.5°). Records now use `ckw@192.168.5.31:22`.
+- Wrist camera intrinsics (2026-11-30): 36 accepted views of the 11x8 / 17 mm
+  board on the Gemini 305 `CV2F861000LH` (`/dev/video14`, 640x480 MJPG);
+  `fx=369.732 / fy=369.880`, reprojection RMS 0.117 px, and free/fixed-
+  principal-point solves agree within 0.6%. Two flat/static attempts were
+  rejected (the free plane solve gave `fx=185.5`); a third capture returned no
+  frames because the operator-side capture service held the device, which then
+  exited cleanly with `connected:false`, `episodes:0`. The wrist hand-eye
+  `T_ee_cam` was not calibrated in that step (calibrated later, see above).
+  Evidence:
+  `evidence/calibration_20261130_cell_frame/wrist_intrinsics_result.json`.
+- Measured cell frame (2026-11-30): `config/cell_piper_x.yaml` records
+  `cell -> base_link` (10.58 mm base spacer, `Unverified`) and
+  `cell -> camera_color_optical_frame` from one flat 11x8 / 17 mm chessboard
+  pose (reprojection RMS 0.204 px, board-plane RMS 0.293 mm, 4-fold held-out
+  max 0.577 mm, `Partially verified`), plus `tools.tcp_left` (flange to
+  fingertip 53.53 mm; the physical gripper is not the URDF
+  `piper_x_with_gripper`, `Unverified`). The registry gains a `tools[]`
+  section for offsets on dynamic frames: tools are validated and evidence-
+  checked but never composed into the cell tree. Evidence:
+  `evidence/calibration_20261130_cell_frame/`. No CAN frame was sent; the
+  follower was disabled and outside the URDF command envelope. 5 new tests.
+- Cell/world frame scaffold (2026-11-29): new ROS-free
+  `jcheng_perception_core.cell_frame` registry and `scripts/cell_frame.py`
+  CLI (`validate`, `compose`, `selftest`), plus
+  `config/cell_piper_x.example.yaml` and `docs/CELL_FRAME.md`. The registry
+  validates row-major 4x4 measured edges (orthonormal rotation, determinant
+  +1, required method/date/residual/evidence, one parent per child, acyclic),
+  composes `cell -> base_link -> top_optical/tcp_left`, and refuses to compose
+  a template with no measured edge. **No calibration was performed**: the
+  example stays `basis: unmeasured` with an empty transform list, every
+  measurement claim is `Unverified`, and there is no runtime TF publisher,
+  DDS, device or motion change. 16 new tests.
+- Cell touch-point fit (2026-11-29): new `jcheng_perception_core.cell_fit`
+  (Kabsch/SVD with a reflection guard) and `scripts/cell_frame.py fit-touch`.
+  It rejects fewer than three or collinear points, scores a hold-out set and,
+  only when a hold-out exists, emits a `Partially verified` YAML edge for
+  `config/cell_piper_x.yaml`. `rotation_rms_deg` is an angular proxy derived
+  from point residuals, not a measured orientation residual. Adds the evidence
+  bundle template under `docs/templates/cell_frame_evidence/` (README, example
+  input, summary). No hardware measurement; 10 new tests.
 - Documentation sync (2026-11-30): the suite on `main` is 142 ROS-free tests
   (26 detector incl. the advisor backend, 22 systemd deploy, 17 tracking/fusion,
   16 ore scene, remainder geometry/config/watchdog/status). README, ROADMAP and
