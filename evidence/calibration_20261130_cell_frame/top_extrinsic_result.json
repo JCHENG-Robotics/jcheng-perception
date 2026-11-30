@@ -45,11 +45,11 @@
       0.0
     ],
     "centre_cell_m": [
-      0.41,
+      0.3845,
       0.0,
       0.009
     ],
-    "note": "board centre on the arm/camera centreline; A/B/C were originally measured from the board edge at y=0/17 mm and map to cell y=-85/-68 mm"
+    "note": "inner-grid centre = A + 85 mm along u_long (+y) + 59.5 mm along v_short (+x); the earlier 0.41 value mixed the long-axis offset into x. The top PnP on top_flat_extrinsic2.png measures (0.3846, 0.0038, 0.009)."
   },
   "K": [
     [
