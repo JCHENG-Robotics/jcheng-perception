@@ -44,7 +44,8 @@ tools: []
 #   - parent: cell
 #     child: base_link
 #     method: touch_points        # drawing | vendor_drawing | touch_points |
-#                                 # pnp_tag | robot_world_hand_eye | caliper
+#                                 # pnp_tag | hand_eye |
+#                                 # robot_world_hand_eye | caliper
 #     calibration_id: calib_cell_to_base_20261201
 #     date: "2026-12-01"
 #     evidence: evidence/calibration_20261201_cell_frame/README.md
