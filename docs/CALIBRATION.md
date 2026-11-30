@@ -100,7 +100,9 @@ PiPER X 固定单元的 `cell` 链（`cell → base_link → camera_color_optica
 2026-11-30 首次实测：`cell→base_link`（10.58 mm 垫片，`Unverified`）、
 `cell→camera_color_optical_frame`（平放 11×8 / 17 mm 棋盘 PnP，平面留出
 max 0.58 mm，`Partially verified`）、`tools.tcp_left`（法兰→指尖 53.53 mm，
-`Unverified`）。证据见
+`Unverified`）。腕部相机内参也已测：Gemini 305 `CV2F861000LH`，36 视角，
+`fx=369.73 / fy=369.88`，重投影 RMS 0.117 px（`Partially verified`）；腕部
+手眼 `T_ee_cam` 仍未标。证据见
 [`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
 
 ## 3. 重新标定的触发条件

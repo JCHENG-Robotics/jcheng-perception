@@ -8,6 +8,15 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist camera intrinsics (2026-11-30): 36 accepted views of the 11x8 / 17 mm
+  board on the Gemini 305 `CV2F861000LH` (`/dev/video14`, 640x480 MJPG);
+  `fx=369.732 / fy=369.880`, reprojection RMS 0.117 px, and free/fixed-
+  principal-point solves agree within 0.6%. Two flat/static attempts were
+  rejected (the free plane solve gave `fx=185.5`); a third capture returned no
+  frames because the operator-side capture service held the device, which then
+  exited cleanly with `connected:false`, `episodes=0`. The wrist hand-eye
+  `T_ee_cam` remains uncalibrated. Evidence:
+  `evidence/calibration_20261130_cell_frame/wrist_intrinsics_result.json`.
 - Measured cell frame (2026-11-30): `config/cell_piper_x.yaml` records
   `cell -> base_link` (10.58 mm base spacer, `Unverified`) and
   `cell -> camera_color_optical_frame` from one flat 11x8 / 17 mm chessboard

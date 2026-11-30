@@ -12,7 +12,9 @@
   "calibration_ids": {
     "cell_to_base": "calib_cell_to_base_20261130",
     "cell_to_top": "calib_cell_to_top_20261130",
-    "tcp_left": "calib_tcp_left_20261130"
+    "tcp_left": "calib_tcp_left_20261130",
+    "top_intrinsics": "calib_piper_top_20261130",
+    "left_wrist_intrinsics": "calib_piper_left_wrist_20261130"
   },
   "cell": {
     "origin": "table point under the base mounting-pattern centre",
@@ -234,18 +236,23 @@
   "verification": {
     "cell_to_base": "Unverified",
     "cell_to_top": "Partially verified",
-    "tcp_left": "Unverified"
+    "tcp_left": "Unverified",
+    "top_intrinsics": "Partially verified",
+    "left_wrist_intrinsics": "Partially verified"
   },
   "raw_data": {
     "host_path": "~/Areas/robotics-lab/cell_frame_20261130/",
     "top_intrinsics_images": 30,
     "top_flat_image": "top_flat_extrinsic2.png",
-    "not_committed": "raw images remain outside the repository"
+    "not_committed": "raw images remain outside the repository",
+    "wrist_intrinsics_images": 40,
+    "wrist_accepted": 36
   },
   "hashes": {
-    "README.md": "sha256:2b1333e469c593565927c36d9cb8f23fbe319e35305bd2b2e0a1bcb4c7cd8e9a",
+    "README.md": "sha256:7ae806f54a00677759313a72ca70de188e750fba4545134a63eb182f1ce3cd1f",
     "top_intrinsics_result.json": "sha256:8f81777b25828c6769a123d60de92d27c763c7b6cee9f49d1ee912e10915b33f",
     "top_extrinsic_result.json": "sha256:97d0b059467ee40e806f53707ef327a2c678d58128aa138db770be9fec68e797",
+    "wrist_intrinsics_result.json": "sha256:25dad4943e3c5063b11d07f41bc105f51fa6148b1f2b457fcfafb222ff1d4c8b",
     "top_flat_board_crop.png": "sha256:ffa56b7266df78170e298f1743d0d74f693adb7d0dfcb30459c0e76a4c2e9c77",
     "wrist_board_20261130.png": "sha256:6b7d0f7216294e22d2dd6b4570582775c9ad9a7b3043b106c1460ef19381b822"
   },
@@ -253,6 +260,90 @@
     "No CAN frame was sent; follower disabled and outside the URDF envelope.",
     "Camera exposure manually 200/gain 24; restored to auto after the session.",
     "No image containing people is committed.",
-    "No absolute-accuracy claim; only the measured residuals are recorded."
-  ]
+    "No absolute-accuracy claim; only the measured residuals are recorded.",
+    "The operator-side capture service started later, reported connected:false and episodes=0, held /dev/video14 until it exited cleanly, and sent no arm command."
+  ],
+  "wrist_intrinsics": {
+    "camera": "left_wrist Gemini 305 CV2F861000LH /dev/video14 640x480 MJPG",
+    "views": 36,
+    "rms_px": 0.11657933207574393,
+    "K": [
+      [
+        369.73211057516846,
+        0.0,
+        319.1875162806536
+      ],
+      [
+        0.0,
+        369.87989731068683,
+        240.87457657482128
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "D": [
+      -0.016653985225859282,
+      0.005411507444788635,
+      0.00040284717689740435,
+      0.0006733450813300795,
+      0.002887398597608087
+    ],
+    "std_intrinsics": [
+      0.9597011150739225,
+      0.9553737437760693,
+      0.32146484591322366,
+      0.36808526359729,
+      0.0018592452804769258,
+      0.007401222896718094
+    ],
+    "fixed_principal_point": {
+      "K": [
+        [
+          367.5236394711209,
+          0.0,
+          319.5
+        ],
+        [
+          0.0,
+          367.64711574761964,
+          239.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "D": [
+        -0.016467743588507253,
+        0.0036378260678646486,
+        -4.336898151535219e-05,
+        0.0008960075922819053,
+        0.004589260480619014
+      ],
+      "rms_px": 0.11694772093393015,
+      "std_intrinsics": [
+        0.6256574085947081,
+        0.6266484377842699,
+        0.0,
+        0.0,
+        0.0018331466717844752,
+        0.007254754958522461
+      ]
+    },
+    "rejected_attempts": [
+      {
+        "views": 30,
+        "reason": "two flat poses only; free solve fx=185.5, degenerate"
+      },
+      {
+        "views": 30,
+        "reason": "all frames static (0 px shift); no orientation variation"
+      }
+    ],
+    "calibration_id": "calib_piper_left_wrist_20261130"
+  }
 }

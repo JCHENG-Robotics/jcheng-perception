@@ -5,8 +5,8 @@
 > executed. The follower was disabled and outside the URDF command envelope;
 > the gateway was `DISARMED`; `piper_web`/`piper-capture` were not running.
 > Verification: `cell -> camera_color_optical_frame` = **Partially verified**;
-> `cell -> base_link` and the TCP tool offset = **Unverified**. No
-> absolute-accuracy claim is made.
+> top and left-wrist intrinsics = **Partially verified**; `cell -> base_link`
+> and the TCP tool offset = **Unverified**. No absolute-accuracy claim is made.
 
 ## 1. Session
 
@@ -18,7 +18,7 @@
 | Authorization | owner-directed static measurements in the ZCode session; no arm motion |
 | Robot | `agilex.piper-x`, left follower (`can_follower1`), right leader read-only |
 | Gateway | manual `piper_gateway_node` PID 491284, `DISARMED`, no lease |
-| Capture service | `piper_web`/`piper-capture` not running |
+| Capture service | started later by the operator; `connected:false`, `episodes=0`, exited cleanly; it held `/dev/video14` until exit |
 | Follower state at start | `enable=false`, `ctrl_mode=0`, joints `[-1.407, -2.413, 1.915, 34.456, 2.553, 14.761]`° |
 | TX check | `can_follower1` 537212 -> 537212; `can_leader1` 190 -> 190 |
 
@@ -116,7 +116,33 @@ above the table place A at the image top-left (camera position
 0.463)`, looking `+X`). A is the corner nearest the base, which is the image
 top edge, so the top-left solution is the physical one.
 
-## 5. TCP tool offset
+## 5. Left wrist camera intrinsics
+
+- Camera: Gemini 305, serial `CV2F861000LH`, `/dev/video14`, 640x480 MJPG.
+- Board: 11x8 / 17 mm, same board as the top camera.
+- 36 accepted views; board width 189–255 px, view angles 168.5–177.8°.
+- OpenCV `calibrateCameraExtended`, free principal point, RMS **0.117 px**.
+
+```text
+K = [369.732, 0.000, 319.188
+     0.000, 369.880, 240.875
+     0.000, 0.000, 1.000]
+D = [-0.01665, 0.00541, 0.00040, 0.00067, 0.00289]
+std = [0.960, 0.955, 0.321, 0.368, 0.002, 0.007]
+```
+
+A fixed-principal-point solve gives `fx=367.524 / fy=367.647`, RMS 0.117 px,
+within 0.6% of the free solve; the free solve is recorded. Two earlier
+attempts were rejected: one had only two flat poses (free `fx=185.5`, a
+degenerate planar solution), the other was completely static. A third capture
+returned no frames because the operator-side capture service held
+`/dev/video14`; that service was `connected:false`, had `episodes=0`, and
+exited cleanly without sending an arm command.
+
+Verification **Partially verified**: one session, one board, free/fixed solves
+agree. The wrist hand-eye `T_ee_cam` is **not** calibrated here.
+
+## 6. TCP tool offset
 
 The physical parallel-jaw gripper is **not** the URDF
 `piper_x_with_gripper` model. The TCP is therefore a measured tool offset on
@@ -139,38 +165,42 @@ T_flange_tcp =
   [0, 0, 0, 1]
 ```
 
-## 6. What is not verified
+## 7. What is not verified
 
 - Base mounting-pattern centre vs `base_link` origin (assumed coincident).
 - TCP tilt, jaw-axis direction, finger compliance and effort.
 - Touch-point check of `cell -> base_link`.
-- Wrist camera intrinsics/hand-eye (Gemini 305 `CV2F861000LH`, `/dev/video14`),
-  not calibrated in this session.
+- Wrist hand-eye `T_ee_cam` (the wrist intrinsics above are measured; the
+  eye-in-hand transform is not).
 - Thermal drift, repeated sessions, and any absolute-accuracy claim.
 - The camera exposure was set manually to 200 / gain 24 for the calibration;
   it was restored to auto mode after the session.
 
-## 7. Raw data
+## 8. Raw data
 
 The raw images remain outside the repository on the Orin:
 
 ```text
 ~/Areas/robotics-lab/cell_frame_20261130/
-  top_intrinsics2/            30 accepted intrinsic views
+  top_intrinsics2/            30 accepted top intrinsic views
+  wrist_intrinsics4/          40 wrist images, 36 accepted
   top_flat_extrinsic2.png     accepted flat board image
   top_intrinsics_result.json
   top_extrinsic_result.json
+  wrist_intrinsics_result.json
 ```
 
-The repository includes the two result JSONs, a board-only crop of the flat
+The repository includes the three result JSONs, a board-only crop of the flat
 image and the wrist-camera view. No image containing people is committed.
 
-## 8. Reproduction
+## 9. Reproduction
 
 1. Use the 11x8 / 17 mm board and the cell datum above.
-2. Intrinsics: `calibrateCamera` with the 30 images, 640x480.
-3. Extrinsic: `solvePnP` with A/B/C and the 17 mm grid, board `z = 9 mm`.
-4. Cross-check with a held-out corner split; do not accept a solve whose
-   `fx/fy` ratio departs from 1 or whose camera lies below the table.
-5. Re-run `python3 scripts/cell_frame.py --config config/cell_piper_x.yaml
+2. Top intrinsics: `calibrateCamera` with the 30 images, 640x480.
+3. Wrist intrinsics: `calibrateCamera` with the 36 accepted images, 640x480.
+4. Top extrinsic: `solvePnP` with A/B/C and the 17 mm grid, board `z = 9 mm`.
+5. Cross-check with a held-out corner split; do not accept a solve whose
+   `fx/fy` ratio departs from 1, whose camera lies below the table, or whose
+   free/fixed-principal-point solves disagree by more than ~1%.
+6. Re-run `python3 scripts/cell_frame.py --config config/cell_piper_x.yaml
    validate --check-evidence` after any edit.
