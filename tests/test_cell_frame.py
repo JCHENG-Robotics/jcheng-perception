@@ -295,6 +295,29 @@ def test_tool_offset_is_not_in_the_cell_tree():
     assert summary['methods'] == ['caliper', 'touch_points']
 
 
+def test_hand_eye_tool_with_residual_is_accepted():
+    """An eye-in-hand camera is a tool offset on flange_link, not a cell edge."""
+    cell = parse_cell_frame(_document(
+        [_edge('cell', 'base_link', np.eye(4))],
+        tools=[_tool(
+            name='wrist_camera_left',
+            child='wrist_camera_color_optical_frame',
+            method='hand_eye',
+            verification='Partially verified',
+            residual={
+                'translation_rms_mm': 1.28,
+                'rotation_rms_deg': 0.54,
+                'held_out_max_mm': 3.12,
+                'samples': 225,
+            },
+        )]))
+    assert cell.tools[0].method == 'hand_eye'
+    assert cell.tools[0].residual.samples == 225
+    assert 'hand_eye' in summarize(cell)['methods']
+    with pytest.raises(CellFrameError, match='not connected'):
+        transform_between(cell, 'cell', 'wrist_camera_color_optical_frame')
+
+
 def test_duplicate_tool_name_rejected():
     with pytest.raises(CellFrameError, match='duplicate tool name'):
         parse_cell_frame(_document(

@@ -104,7 +104,10 @@ PiPER X 固定单元的 `cell` 链（`cell → base_link → camera_color_optica
 （`Partially verified`）。`tools.tcp_left`：完整法兰→指尖 **150 mm**
 （53.53 mm 只是手指长度，`Unverified`）。腕部相机内参也已测：Gemini 305
 `CV2F861000LH`，36 视角，`fx=369.73 / fy=369.88`，重投影 RMS 0.117 px
-（`Partially verified`）；腕部相机在腕部、向下 30°，手眼 `T_ee_cam` 仍未标。
+（`Partially verified`）。腕部手眼同一天用 TSAI 解出：j4 15.7–32.0°、
+j5 −10.1–18.0°（28° 俯仰）七段轨迹，225 帧固定板散布 3.12 mm / 0.54°，
+登记为 `tools.wrist_camera_left`，轴倾角实测 **25.5°**（名义 30° 未确认，
+`Partially verified`；绝对平移未交叉验证，见证据 §7）。
 证据见
 [`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
 

@@ -35,6 +35,7 @@ METHODS = (
     'vendor_drawing',
     'touch_points',
     'pnp_tag',
+    'hand_eye',
     'robot_world_hand_eye',
     'caliper',
 )

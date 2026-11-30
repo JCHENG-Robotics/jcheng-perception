@@ -11,8 +11,8 @@
 问题，不解决：
 
 - 相机内参（在 `config/cameras.yaml` 与驱动 `CameraInfo`）；
-- 腕部手眼 `T_ee_cam`（随姿态变化，留在 `config/wrist_tf.yaml` 一类的动态
-  配置里）；
+- 腕部手眼 `T_ee_cam` 的**静态化**：它是 `flange_link` 上的工具偏置，随姿态
+  变化，登记在 `tools[]`，不进 `cell` 变换树；
 - 绝对精度（PiPER X 只有 ±0.1 mm 重复精度，没有绝对精度指标）；
 - 零位/TCP 误差（会原样进入 `cell` 链）。
 
@@ -38,7 +38,7 @@
 | `config/frames.yaml` | 运行时外机位静态回退 `T_base_front` | 否；回退值不是单元标定记录 |
 | `config/wrist_tf.yaml` | 腕部总线实测 TF + 手眼 | 否；眼在手随姿态变化 |
 | `config/cell_piper_x.example.yaml` | `cell` 链模板 | — |
-| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm） | — |
+| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm）、`tools.wrist_camera_left`（TSAI 手眼，25.5°） | — |
 | `jcheng-scenarios` environment profile | 声明式 `frames`/`stations`/`zones` | 否；声明不覆盖实测 TF |
 | `jcheng-devices` `assets/calibration/` | 设备标定资产（计划布局） | 否；资产策略落地后可迁移 |
 
@@ -57,9 +57,12 @@
 4. **`cell→top_optical`**：单元里固定标定板，PnP 或 robot-world hand-eye。
    2026-11-30 用板中心在机械臂/相机中心线上的平放棋盘解算，顶置相机
    横向无偏移（y=0，PnP -3.7 mm），4 折留出验证。
-5. **回环验收**：见 §7。
+5. **腕部手眼 `flange_link→camera`**：眼在手（AX=XB）。2026-11-30 用 j4/j5
+   大角度轨迹 + TSAI 解出（板散布 3.12 mm / 0.54°），登记为
+   `tools.wrist_camera_left`；轴倾角实测 25.5°，不是名义 30°。
+6. **回环验收**：见 §7。
 
-腕部 `T_ee_cam`（AX=XB）后置；`cell` 链不包含它。
+腕部 `T_ee_cam` 是 `tools[]` 里的工具偏置，`cell` 变换树不包含它。
 
 ## 5. 测量方法
 
@@ -129,6 +132,25 @@ python3 scripts/cell_frame.py fit-touch \
   不用 URDF 夹爪几何推导。2026-11-30 实测完整法兰→指尖 **150 mm**；
   53.53 mm 是手指长度，不是 TCP。
 
+### 5.4 `flange_link→腕部相机`（手眼，工具偏置）
+
+- 眼在手：棋盘固定在单元里，机械臂带着腕相机做**大角度旋转**，解 AX=XB。
+- 关键点：TSAI 需要足够的旋转信息量；2026-11-30 第一次 5 姿态（跨度
+  ~15°）被 OpenCV 拒绝（`Not enough informative motions`，静默返回单位
+  矩阵）。第二次把 j5 俯仰拉到 **28°**、j4 到 16°，TSAI 才收敛。
+- 关节角要用适配器的 CAN tick 时钟（`rx_packets` 恒定速率）逐帧插值实测
+  值，不能用固定 `sleep` 或命令缓存。
+- 验收：固定板映射到同一 `base_link` 位姿的散布 **< 5 mm / 1°**；多方法
+  （TSAI/PARK/HORAUD/DANIILIDIS）一致；留一走段稳定。
+- 2026-11-30 实测：**3.12 mm max / 1.28 mm RMS**、0.54°、225 帧；
+  `T_flange_cam` 登记为 `tools.wrist_camera_left`，轴倾角 **25.5°**
+  （名义 30° 未确认）。
+- 绝对交叉验证的边界：顶置相机链与腕部链对板的绝对位置差 (28, 11, 41) mm。
+  手眼只用相对运动，板位置在 AX=XB 里消掉；差在**世界锚点**——顶置平移靠
+  磁带/中心线假设，且板在两个会话之间被移动过；URDF FK 也只在触点那种
+  伸展姿态验证到 ~5 mm。折叠姿态下不要把 FK 当厘米级绝对位姿用。
+- 方法字段：`hand_eye`。
+
 ## 6. 配置字段
 
 `config/cell_piper_x.example.yaml` 是模板，测量后复制为
@@ -178,6 +200,10 @@ python3 scripts/cell_frame.py fit-touch \
 | `cell→base` 四点拟合 | RMS 4.7 mm，in-sample max 6.19 mm，留一 max 8.83 mm | 超过 5 mm；`Partially verified`，配置保留前边缘设计平移 |
 | `cell→top` 平面 | RMS 0.293 mm，max 0.582 mm；4 折 max 0.577 mm | 在 5 mm 内 |
 | 顶置/腕部重投影 | 0.204 px / 0.117 px | 在 2 px 内 |
+| 腕部手眼固定板散布 | 3.12 mm max / 1.28 mm RMS，0.54°，225 帧 | 在 5 mm / 1° 内；`Partially verified`（绝对平移未交叉验证） |
+| 手眼方法一致性 | TSAI/PARK/HORAUD/DANIILIDIS ≤ 1 mm；留一走段 ≤ 1 mm | 通过 |
+| 腕相机轴倾角 | 25.5°（名义 30°） | 名义值未确认，按实测登记 |
+| 腕部链 vs 顶置链绝对板位 | 差 (28, 11, 41) mm | 世界锚点不一致；不据此改手眼，记入已知缺口 |
 | 重复性 | 未测 | — |
 
 ## 8. 证据与版本

@@ -1,13 +1,16 @@
 # Cell frame calibration — 2026-11-30
 
-> Evidence class: **operator-side static/teach session**. Hardware claimed:
-> **yes, static only**. The follower was hand-guided in teach mode; this
-> session sent **no CAN motion frame**. The gateway was `DISARMED`; the
+> Evidence class: **operator-side static/teach session**, plus one
+> operator-authorized adapter-gated wrist hand-eye trajectory (§7). Hardware
+> claimed: **yes**. §1–6 are static only: the follower was hand-guided in teach
+> mode and sent **no CAN motion frame**; the gateway was `DISARMED`; the
 > operator-side capture service was started later, reported `connected:false`
-> and `episodes:0`, and exited cleanly. Verification:
+> and `episodes:0`, and exited cleanly. §7 sent follower motion through the
+> operator adapter under a preview token. Verification:
 > `cell -> base_link` = **Partially verified**;
 > `cell -> camera_color_optical_frame` = **Partially verified**; top and
-> left-wrist intrinsics = **Partially verified**; TCP = **Unverified**. No
+> left-wrist intrinsics = **Partially verified**; TCP = **Unverified**;
+> `flange_link -> wrist camera` = **Partially verified**. No
 > absolute-accuracy claim is made.
 
 ## 1. Session
@@ -175,17 +178,68 @@ T_flange_tcp =
   [0, 0, 0, 1]
 ```
 
-## 7. What is not verified
+## 7. Left wrist hand-eye `flange_link -> camera`
+
+Measured **after** the static session, in the same operator-authorized
+calibration scope. The follower executed an adapter-gated 7-waypoint wrist
+trajectory (`plan5`, TSAI-informative: j4 15.7–32.0°, j5 −10.1–18.0°, j6 fixed
+at 12°), 29.7 s total at ≤3.0 °/s; the operator kept the cell clear. The wrist
+camera streamed 1021 frames; 225 sampled frames solved the 11×8 / 17 mm board
+PnP (median reprojection **0.09 px**, max 0.27 px). Measured joints were
+interpolated from the adapter's CAN tick clock (`rx_packets` at a constant
+2421 Hz; tick gaps median 50.0 ms), so every frame carries the real pose, not
+the command cache.
+
+- Method: **TSAI** `cv2.calibrateHandEye`, URDF `piper_x` FK to `link6`,
+  measured wrist intrinsics.
+- 39 time-spread poses (0.5 s) from 7 segments; **225 detections** total.
+- Fixed-board consistency: the board maps to one `base_link` pose with
+  **3.12 mm max / 1.28 mm RMS** translation spread and **0.54°** rotation
+  spread over all 225 frames (2.62 mm for the 39 solve poses).
+- Method agreement on the same samples: TSAI/PARK/HORAUD/DANIILIDIS within
+  **1 mm**; ANDREFF differs (20–33 mm, local minimum).
+- Leave-one-segment-out: `T_flange_cam` varies by **at most 1 mm**.
+- Measured optical axis **25.5°** from the flange z axis; the mount is
+  nominally 30°, so the prior is **not** confirmed.
+
+```text
+T_flange_cam (OpenCV optical frame) =
+  [ 0.997079,  0.071270,  0.027478, -0.010096]
+  [-0.076159,  0.900041,  0.429098, -0.058408]
+  [ 0.005850, -0.429937,  0.902840,  0.037709]
+  [ 0, 0, 0, 1]
+```
+
+**Cross-check and its limit.** An independent top-camera direct solve gives the
+same rotation (1.7° difference) but a translation 30–44 mm away. The absolute
+board position implied by the wrist chain differs from the top-camera chain by
+(28, 11, 41) mm. The hand-eye uses only relative motions, so the board drops out
+of the solve; the gap is in the two **world anchors** — the top camera's
+translation is tape/centreline-anchored and the board was moved between
+sessions (the current top view puts its centre at cell `x=0.4595`, +75 mm from
+the top-extrinsic session). The FK itself is touch-validated to ~5 mm only at
+the extended touch poses; the ~4 cm arm-vs-top-image offset at the folded
+hand-eye pose shows the URDF absolute accuracy outside that region is not
+cm-level. Do not use the FK for absolute cell poses at folded configurations
+without an independent check.
+
+- Verification **Partially verified**: relative transform internally
+  consistent and method-stable; absolute translation not cross-validated.
+- The transform is recorded as `tools.wrist_camera_left` on `flange_link`
+  (dynamic parent), not as a static cell edge.
+
+## 8. What is not verified
 
 - Base pattern centre vs `base_link` origin (assumed coincident).
 - TCP tilt, jaw-axis direction, finger compliance and effort.
 - The 56 mm front-edge-to-`base_link` distance and the four touch points:
   hand-guided, max 8.83 mm leave-one-out.
-- Wrist hand-eye `T_ee_cam` (the wrist intrinsics are measured; the camera is
-  mounted at the wrist, 30° down; the eye-in-hand transform is not).
-- Thermal drift, repeated sessions, and any absolute-accuracy claim.
+- Wrist hand-eye absolute translation against an independent reference; the
+  30° mount prior (measured 25.5°); thermal drift, repeated sessions, and any
+  absolute-accuracy claim.
+- FK absolute accuracy at folded configurations (see §7).
 
-## 8. Raw data
+## 9. Raw data
 
 The raw images and probe logs remain outside the repository on the Orin,
 reached at **`ckw@192.168.5.31:22`**:
@@ -200,13 +254,21 @@ reached at **`ckw@192.168.5.31:22`**:
   wrist_intrinsics_result.json
   touch_points.json           A/B/C/D cell/base pairs and joints
   cell_fit_result.json        four-point fit and leave-one-out
+  handeye/                    wrist hand-eye run (plan5)
+    plan5.json                7-waypoint 29.7 s trajectory
+    trajectory5.jsonl         adapter log (ticks, settles, COMPLETED)
+    frames/                   1021 wrist frames + frames.jsonl
+    frames4/                  plan3/4 frames, rejected (finger occlusion)
+    pnp5.jsonl                225 per-frame PnP + measured pose rows
+    handeye5.json             TSAI result and board-spread metrics
+    handeye_process.py        detect/calibrate script (copy in this repo)
 ```
 
 The repository includes the result JSONs, the touch points, a board-only crop
 of the flat image and the wrist-camera view. No image containing people is
 committed.
 
-## 9. Reproduction
+## 10. Reproduction
 
 1. Use the 11x8 / 17 mm board and the cell datum above (base front edge,
    table z=0, +Y left).
@@ -219,5 +281,10 @@ committed.
 6. Do not accept a solve whose `fx/fy` ratio departs from 1, whose camera lies
    below the table, or whose free/fixed-principal-point solves disagree by
    more than ~1%.
-7. Re-run `python3 scripts/cell_frame.py --config config/cell_piper_x.yaml
+7. Wrist hand-eye: the adapter preview must pass, the wrist frames and the
+   adapter tick log must come from the same run, and the fixed-board spread
+   must be < 5 mm / 1 deg before the transform is used. Include at least
+   25 deg of j5 pitch (TSAI refuses smaller motion with
+   `Not enough informative motions`).
+8. Re-run `python3 scripts/cell_frame.py --config config/cell_piper_x.yaml
    validate --check-evidence` after any edit.

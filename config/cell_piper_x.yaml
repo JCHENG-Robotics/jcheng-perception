@@ -26,11 +26,14 @@ cell:
     base defines base_link. The right leader is read-only and is not part of
     this transform tree. The cell origin is the table point under the base
     front edge centre; +X is the base forward direction, +Y is left, +Z is up,
-    and the table plane is z = 0. The wrist camera is mounted at the wrist,
-    angled 30 degrees downward; its hand-eye is not calibrated here.
+    and the table plane is z = 0. The wrist camera (Gemini 305) is mounted at
+    the wrist; its measured hand-eye is a tool offset on flange_link (25.5
+    degrees from the flange axis; the mount is nominally 30 degrees), not a
+    static cell edge.
   boundaries:
     - Not a TF publisher; runtime TF still comes from the perception nodes.
-    - The wrist hand-eye stays in wrist_tf.yaml; it is pose-dependent.
+    - The wrist hand-eye is a tool offset on the moving flange_link, not part
+      of the cell transform tree.
     - No static point cloud in v0; add a PCD only when a collision or
       simulation consumer exists.
     - Not an absolute-accuracy claim for PiPER X; only the measured residual
@@ -41,7 +44,7 @@ cell:
     - The top-camera bracket or its mount is moved, bumped or re-tightened.
     - The arm base, the 10.58 mm spacer, the base front-edge datum, the table
       or a fixture is changed.
-    - The gripper or the TCP is replaced.
+    - The gripper, the TCP or the wrist camera bracket is replaced or bumped.
     - The camera, lens or resolution is changed.
 transforms:
   - parent: cell
@@ -112,3 +115,33 @@ tools:
       the finger length only. Centred, no lateral offset. Gripper gap
       25.4 mm closed / 126.53 mm open (101.13 mm stroke). Jaw axis and tilt are
       not yet measured.
+
+  - name: wrist_camera_left
+    parent: flange_link
+    child: wrist_camera_color_optical_frame
+    method: hand_eye
+    calibration_id: calib_flange_left_wrist_20261130
+    date: "2026-11-30"
+    evidence: evidence/calibration_20261130_cell_frame/README.md
+    verification: Partially verified
+    matrix:                     # T_flange_link_camera (OpenCV optical frame)
+      - [0.997079, 0.071270, 0.027478, -0.010096]
+      - [-0.076159, 0.900041, 0.429098, -0.058408]
+      - [0.005850, -0.429937, 0.902840, 0.037709]
+      - [0.0, 0.0, 0.0, 1.0]
+    residual:
+      translation_rms_mm: 1.28
+      rotation_rms_deg: 0.54
+      held_out_max_mm: 3.12
+      samples: 225
+    note: >
+      Gemini 305 at the left wrist, TSAI eye-in-hand from 7 large-rotation
+      poses (j4 15.7-32.0 deg, j5 -10.1-18.0 deg) at 20 Hz. Chessboard PnP
+      (0.09 px median) plus URDF FK plus TSAI; the fixed board maps to one
+      base pose with 3.12 mm max / 1.28 mm RMS spread over 225 frames and
+      0.54 deg rotation spread. TSAI/PARK/HORAUD/DANIILIDIS agree within
+      1 mm; leave-one-segment-out varies by at most 1 mm. Measured optical
+      axis 25.5 deg from the flange z axis, not the nominal 30 deg mount.
+      The absolute board position differs from the top-camera chain by
+      40-50 mm; that gap is in the tape/FK world anchors, not in this
+      relative transform (see the evidence README).

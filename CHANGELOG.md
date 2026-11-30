@@ -8,6 +8,21 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist hand-eye (2026-11-30): TSAI `flange_link -> camera` from a
+  preview-gated 7-waypoint adapter trajectory (29.7 s, j4 15.7-32.0°, j5
+  -10.1-18.0° pitch, j6 fixed 12°). 225 board detections over the run
+  (0.09 px median reprojection) map the fixed board to one `base_link` pose
+  with 3.12 mm max / 1.28 mm RMS translation spread and 0.54° rotation spread;
+  TSAI/PARK/HORAUD/DANIILIDIS agree within 1 mm and leave-one-segment-out
+  varies by at most 1 mm. The measured optical axis is **25.5°** from the
+  flange z axis, not the nominal 30° mount. Recorded as
+  `tools.wrist_camera_left` (`Partially verified`; absolute translation is not
+  cross-validated — the top-camera and wrist chains differ by (28, 11, 41) mm
+  in board position, a world-anchor gap, and the board moved between sessions).
+  A first 5-pose / ~15° attempt was rejected by OpenCV TSAI
+  (`Not enough informative motions`) and returned identity; a plan with 12°
+  j4/j5 steps was also too small. Evidence:
+  `evidence/calibration_20261130_cell_frame/`.
 - Cell frame correction (2026-11-30): the cell origin is the **base front
   edge centre** (front edge to `base_link` 56 mm); `T_cell_base` x=-0.056,
   z=+0.01058. Four hand-guided touch points give fit RMS 4.7 mm, in-sample
@@ -16,16 +31,18 @@ their original narrative order.
   flange-to-fingertip offset; 53.53 mm is the finger length only. The
   top-camera board is centred on the arm/camera centreline and the bracket has
   no lateral offset, so `T_cell_cam` y=0 (PnP -3.7 mm); the rotation and
-  residuals are unchanged. The wrist camera is at the wrist, 30° down; its
-  hand-eye remains uncalibrated. Records now use `ckw@192.168.5.31:22`.
+  residuals are unchanged. The wrist camera is at the wrist, nominally 30°
+  down; its hand-eye was still uncalibrated at this point (calibrated later,
+  see above; measured 25.5°). Records now use `ckw@192.168.5.31:22`.
 - Wrist camera intrinsics (2026-11-30): 36 accepted views of the 11x8 / 17 mm
   board on the Gemini 305 `CV2F861000LH` (`/dev/video14`, 640x480 MJPG);
   `fx=369.732 / fy=369.880`, reprojection RMS 0.117 px, and free/fixed-
   principal-point solves agree within 0.6%. Two flat/static attempts were
   rejected (the free plane solve gave `fx=185.5`); a third capture returned no
   frames because the operator-side capture service held the device, which then
-  exited cleanly with `connected:false`, `episodes=0`. The wrist hand-eye
-  `T_ee_cam` remains uncalibrated. Evidence:
+  exited cleanly with `connected:false`, `episodes:0`. The wrist hand-eye
+  `T_ee_cam` was not calibrated in that step (calibrated later, see above).
+  Evidence:
   `evidence/calibration_20261130_cell_frame/wrist_intrinsics_result.json`.
 - Measured cell frame (2026-11-30): `config/cell_piper_x.yaml` records
   `cell -> base_link` (10.58 mm base spacer, `Unverified`) and
