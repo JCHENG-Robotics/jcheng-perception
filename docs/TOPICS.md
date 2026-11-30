@@ -32,6 +32,14 @@
 接收端不得改写 stamp。上行按 `max_uplink_fps` 限速（含 15% 抖动容差）；
 编码在工作线程，队列满丢最旧。
 
+### 域 42 复制（M3 技能链路）
+
+`jcheng_perception_relay` 在两个域各建一个 `rclpy` Context，把上面的上行话题
+**原样**复制到能力域 42（sink 固定为 42，source 默认为 0）。只复制
+`CompressedImage`：JPEG 字节、`header.stamp`、`header.frame_id` 都不变；不解码、
+不重编码、不改 stamp，也不发布状态、目标或运动。域 42 消费端必须使用与中继
+相同的 RMW（推荐 CycloneDDS）。运行、配置和验证见 `docs/RELAY.md`。
+
 ## 3. 检测（GPU → Pi 5）
 
 ### `/perception/detections/<camera_id>`

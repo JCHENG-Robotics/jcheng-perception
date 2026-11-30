@@ -18,10 +18,11 @@
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (142 tests, 2026-11-30) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (197 tests, 2026-11-30) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
+| Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
-| ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (4 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
+| ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
 | ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
 | Synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass | 10 Hz, match 99%+ |
 | Pi 5 ARM64 build | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s) | `docs/HARDWARE_BRINGUP.md` |
@@ -58,6 +59,7 @@
 | A single 60 s dual-view tag run produces metric observations from both views | L5 (single run) | run 9; `evidence/hardware_20261124_dualview/` |
 | A missing D435i depth stream is recoverable without moving the arm | L5 (recovery) | `docs/FAILURE_MODES.md` §4.1 |
 | The systemd split stack maps one process per unit, restarts always, budgets restarts and alerts on failure | L0 + L5 (single install) | `tests/test_systemd_deploy.py`; `deploy/systemd/README.md` |
+| The uplink relay copies compressed frames from domain 0 to domain 42 with the capture stamp unchanged | L1 (local Jazzy, domain 91 -> 42) | `docs/RELAY.md`; `ros2_ws/src/jcheng_perception_relay/test/test_relay_node.py` |
 | The advisor client turns only a `JUDGE` reply into a box and treats `SKIP`/`NO_MASK` as empty | L1 + L3 (smoke) | `tests/test_detectors.py`; `docs/ADVISOR.md` |
 | No detector runs on the Pi 5 and no motion command is published | L0 | static tests; `docs/FAILURE_MODES.md` |
 

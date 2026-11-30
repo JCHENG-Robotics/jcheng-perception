@@ -31,6 +31,16 @@ runtime_roles:
       - opening cameras
       - reading depth or TF
       - writing fused targets or motion
+  uplink-relay:
+    host: laptop/Orin with GPU, ROS 2 Jazzy (next to the skill-intent consumer)
+    responsibilities:
+      - copy /perception/uplink/<camera_id>/image_compressed from domain 0 to the capability domain 42
+      - preserve the JPEG bytes, header.stamp and header.frame_id unchanged
+      - join both domains with two rclpy contexts in one process
+    forbidden:
+      - decoding, re-encoding or re-stamping frames
+      - publishing anything other than the copied compressed frames
+      - publishing motion, fused targets or perception state
 
 hardware_access:
   kind: camera_readonly
@@ -51,6 +61,7 @@ topics:
     - jcheng_perception_msgs/Detection2DArray
   publishes:
     - sensor_msgs/CompressedImage (uplink)
+    - sensor_msgs/CompressedImage (uplink relay copy on capability domain 42)
     - jcheng_perception_msgs/TargetObservation
     - jcheng_perception_msgs/FusedTargetArray
     - jcheng_perception_msgs/PerceptionStatus
@@ -75,7 +86,18 @@ safety:
   - The planner must treat an empty target array as "no target", not as "hold".
 
 verification:
-  unit_tests: 142
+  unit_tests: 197
+  uplink_relay:
+    passed: 2026-11-30 (7 ROS-free config tests + 3 local Jazzy two-context tests)
+    evidence: docs/RELAY.md
+    result: >-
+      CompressedImage bytes, format and header.stamp are copied unchanged from a
+      source domain to domain 42; a non-42 sink is rejected before any DDS
+      context is created.
+    caveats: >-
+      Local Jazzy only (source domain 91 in the test). The real Pi -> laptop
+      topology, CycloneDDS cross-domain discovery and a systemd unit are not
+      deployed; deployment is Unverified.
   advisor_client:
     passed: 2026-11-26 (offline unit tests + two-frame live HTTP smoke)
     evidence: docs/ADVISOR.md

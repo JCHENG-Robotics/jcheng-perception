@@ -117,6 +117,7 @@ jcheng-perception/
 │   ├── jcheng_perception_core/   # 纯 Python，无 ROS 依赖
 │   ├── jcheng_perception_edge/   # Pi5 节点 + 合成场景 + wrist_tf
 │   ├── jcheng_perception_gpu/    # 笔记本 GPU 检测节点
+│   ├── jcheng_perception_relay/  # 域 0 上行复制到能力域 42
 │   └── jcheng_perception_scene/  # 离线矿石 S1（ROS-free，无权重）
 ├── scripts/
 │   ├── simulate_pipeline.py      # 离线全链路仿真
@@ -124,7 +125,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # 世界系校验/组合 CLI
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 182 项 ROS-free 测试
+├── tests/                        # 197 项 ROS-free 测试
 └── capability.yaml
 ```
 
@@ -147,6 +148,7 @@ source /opt/ros/jazzy/setup.bash     # 主机默认；Pi edge 仍用 Humble 构�
 colcon build --packages-select \
   jcheng_perception_msgs jcheng_perception_core \
   jcheng_perception_edge jcheng_perception_gpu \
+  jcheng_perception_relay \
   jcheng_perception_scene          # 仅离线矿石 S1；纯运行时构建可省略
 source install/setup.bash
 ```
@@ -175,7 +177,15 @@ ros2 launch jcheng_perception_edge pi5_edge.launch.py
 
 # 笔记本 GPU
 ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
+
+# 可选：把上行帧从域 0 复制到能力域 42，供 M3 技能链路消费
+#（JPEG 字节与采集 stamp 不变）
+ros2 run jcheng_perception_relay uplink_relay --config \
+  "$(ros2 pkg prefix jcheng_perception_relay)/share/jcheng_perception_relay/config/relay.yaml"
 ```
+
+中继只是跨域复制；边界、配置与验证见 [RELAY.md](docs/RELAY.md)。目前没有
+systemd unit。
 
 生产环境使用 systemd split 栈（`deploy/systemd/`），每个 ingress/fusion/TF 进程
 一个 unit，带重启预算与 `OnFailure` 告警；见
@@ -191,6 +201,7 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 | 话题 | 类型 | QoS | 语义 |
 |---|---|---|---|
 | `/perception/uplink/<cam>/image_compressed` | `sensor_msgs/CompressedImage` | best effort, depth 1 | JPEG；`header.stamp` = 采集时间 |
+| 域 42 上的同名上行话题 | `sensor_msgs/CompressedImage` | best effort, depth 1 | `uplink_relay` 从域 0 复制；字节、format、stamp 不变 |
 | `/perception/detections/<cam>` | `Detection2DArray` | best effort, depth 10 | 原图坐标框/关键点；stamp 原样回传 |
 | `/perception/observations/<cam>` | `TargetObservation` | best effort, depth 10 | 单相机 3D 观测（调试/证据） |
 | `/perception/targets` | `FusedTargetArray` | best effort, depth 10 | 融合目标；30 Hz 预测输出 |
@@ -211,8 +222,8 @@ ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
 | 输出轨迹 | 1 条 confirmed，双视图融合，权重 0.21 / 0.79，phase FINE |
 | 真实模型 CPU 烟测 | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s（首帧），各 4 个框 |
 | 真实模型 GPU 烟测 | RTX 3060：Ultralytics 稳态 **9.0 ms（FP32）/ 7.4 ms（FP16）** 单图；ROS 节点平均 54.3 ms/帧 |
-| 单元测试 | 142 passed（当前 `main`，2026-11-30） |
-| colcon 构建 | 4 包通过（Jazzy 主机） |
+| 单元测试 | 197 passed（当前 `main`，2026-11-30） |
+| colcon 构建 | 5 包通过（Jazzy 主机） |
 
 > 以上合成指标不是实机精度或延迟验证。真实模型烟测是**单图推理**，不代表
 > Pi 5/相机/网络的端到端性能。
