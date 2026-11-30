@@ -1,15 +1,18 @@
 # Measured cell/world frame registry for the fixed PiPER X cell.
 #
-# Session: 2026-11-30, static only. The follower was disabled and outside the
-# URDF command envelope; no CAN frame was sent. The cell origin is the table
-# point under the base mounting-pattern centre. The base sits on a measured
-# 10.58 mm spacer, so base_link (URDF origin at the base bottom) is 10.58 mm
-# above the table. Table plane: z = 0.
+# Session: 2026-11-30, static only. The follower was hand-guided in teach mode;
+# no CAN motion frame was sent by this session. The cell origin is the table
+# point under the BASE FRONT EDGE centre (the datum the operator actually
+# measures from). The base front edge is 56 mm ahead of base_link; the base
+# sits on a measured 10.58 mm spacer, so base_link is 10.58 mm above the table.
+# Table plane: z = 0. +X forward, +Y LEFT, +Z up (right-handed).
 #
-# The top-camera edge was solved from one flat 11x8 / 17 mm chessboard pose
-# with the calibrated 640x480 MJPG intrinsics and cross-checked with a 4-fold
-# split of the 88 inner corners. The TCP is a tool offset on the moving
-# flange_link, not a static cell edge.
+# The top-camera edge comes from one flat 11x8 / 17 mm chessboard pose. The
+# board centre is on the arm/camera centreline (y=0); its A corner is at
+# y=-85 mm, so the earlier board-edge y=0/17 mm coordinates map to cell
+# y=-85/-68 mm. The camera bracket is directly in front of the arm with no
+# lateral offset; PnP gives y=-3.7 mm, recorded as 0 from the bracket.
+# The TCP is a tool offset on the moving flange_link, not a static cell edge.
 schema: jcheng.perception.cell_frame.v1
 cell:
   id: cell_piper_x_20261130
@@ -21,8 +24,10 @@ cell:
   description: >
     Fixed PiPER X cell. The left arm is the follower and execution arm; its
     base defines base_link. The right leader is read-only and is not part of
-    this transform tree. +X is the base forward direction, +Z is up, and the
-    table plane is z = 0.
+    this transform tree. The cell origin is the table point under the base
+    front edge centre; +X is the base forward direction, +Y is left, +Z is up,
+    and the table plane is z = 0. The wrist camera is mounted at the wrist,
+    angled 30 degrees downward; its hand-eye is not calibrated here.
   boundaries:
     - Not a TF publisher; runtime TF still comes from the perception nodes.
     - The wrist hand-eye stays in wrist_tf.yaml; it is pose-dependent.
@@ -31,29 +36,37 @@ cell:
     - Not an absolute-accuracy claim for PiPER X; only the measured residual
       is recorded.
     - The physical gripper is not the URDF piper_x_with_gripper; the TCP is a
-      measured tool offset, not a URDF-derived value.
+      measured 150 mm tool offset; 53.53 mm is the finger length only.
   invalidation_triggers:
     - The top-camera bracket or its mount is moved, bumped or re-tightened.
-    - The arm base, the 10.58 mm spacer, the table or a fixture is changed.
+    - The arm base, the 10.58 mm spacer, the base front-edge datum, the table
+      or a fixture is changed.
     - The gripper or the TCP is replaced.
     - The camera, lens or resolution is changed.
 transforms:
   - parent: cell
     child: base_link
-    method: caliper
+    method: touch_points
     calibration_id: calib_cell_to_base_20261130
     date: "2026-11-30"
     evidence: evidence/calibration_20261130_cell_frame/README.md
-    verification: Unverified
+    verification: Partially verified
     matrix:                     # T_cell_base
-      - [1.0, 0.0, 0.0, 0.0]
+      - [1.0, 0.0, 0.0, -0.056]
       - [0.0, 1.0, 0.0, 0.0]
       - [0.0, 0.0, 1.0, 0.01058]
       - [0.0, 0.0, 0.0, 1.0]
+    residual:
+      translation_rms_mm: 4.7
+      rotation_rms_deg: 1.77
+      held_out_max_mm: 8.83
+      samples: 4
     note: >
-      10.58 mm spacer measured under the base; base_link origin from the
-      URDF; base mounting-pattern centre assumed to coincide with base_link.
-      No touch-point check yet.
+      Design translation: base front edge to base_link 56 mm, base spacer
+      10.58 mm. Four hand-guided touch points A/B/C/D verify it; the fit RMS
+      is 4.7 mm and max 6.19 mm; leave-one-out worst is 8.83 mm. B and D
+      (extended/side poses) carry ~10 mm hand-guided error, so the proposed
+      5 mm max is exceeded.
 
   - parent: cell
     child: camera_color_optical_frame
@@ -63,9 +76,9 @@ transforms:
     evidence: evidence/calibration_20261130_cell_frame/README.md
     verification: Partially verified
     matrix:                     # T_cell_top_optical (OpenCV optical frame)
-      - [0.066616304070, 0.782413595118, -0.619185944774, 0.609461515531]
-      - [0.997755595136, -0.056456426106, 0.036006170658, 0.081259498225]
-      - [-0.006785308106, -0.620194838841, -0.784418460688, 0.462862133884]
+      - [0.066616304069, 0.782413595112, -0.619185944783, 0.609461515535]
+      - [0.997755595136, -0.056456426108, 0.036006170652, 0.000000000000]
+      - [-0.006785308113, -0.620194838849, -0.784418460682, 0.462862133881]
       - [0.000000000000, 0.000000000000, 0.000000000000, 1.000000000000]
     residual:
       translation_rms_mm: 0.293
@@ -74,10 +87,10 @@ transforms:
       samples: 88
     note: >
       Top Gemini 335L serial CP2C8630023G via /dev/video6, 640x480 MJPG.
-      One flat 11x8 / 17 mm board pose at A=(325,0), B=(325,17),
-      C=(342,0) mm; board top surface z=9 mm. Eight-eight inner corners;
-      4-fold cross-validation; camera position (0.609, 0.081, 0.463) m and
-      optical axis (-0.619, 0.036, -0.784) in cell.
+      One flat 11x8 / 17 mm board centred on the arm/camera centreline; board
+      A at cell y=-85 mm. PnP camera y=-3.7 mm; the bracket is directly in
+      front of the arm with no lateral offset, so y is recorded as 0. Camera
+      position (0.609, 0, 0.463) m; optical axis (-0.619, 0.036, -0.784).
 
 tools:
   - name: tcp_left
@@ -91,10 +104,11 @@ tools:
     matrix:                     # T_flange_link_tcp_left
       - [1.0, 0.0, 0.0, 0.0]
       - [0.0, 1.0, 0.0, 0.0]
-      - [0.0, 0.0, 1.0, 0.05353]
+      - [0.0, 0.0, 1.0, 0.150]
       - [0.0, 0.0, 0.0, 1.0]
     note: >
       Physical parallel-jaw gripper is not the URDF piper_x_with_gripper.
-      Flange face to fingertip midpoint 53.53 mm along the tool axis,
-      centred, no lateral offset. Gripper gap 25.4 mm closed / 126.53 mm
-      open (101.13 mm stroke). Jaw axis and tilt are not yet measured.
+      Full flange face to fingertip midpoint is 150 mm (caliper); 53.53 mm is
+      the finger length only. Centred, no lateral offset. Gripper gap
+      25.4 mm closed / 126.53 mm open (101.13 mm stroke). Jaw axis and tilt are
+      not yet measured.

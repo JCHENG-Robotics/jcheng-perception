@@ -91,6 +91,6 @@ tools: []
 #     matrix:                     # T_flange_link_tcp_left
 #       - [1.0, 0.0, 0.0, 0.0]
 #       - [0.0, 1.0, 0.0, 0.0]
-#       - [0.0, 0.0, 1.0, 0.05353]
+#       - [0.0, 0.0, 1.0, 0.150]
 #       - [0.0, 0.0, 0.0, 1.0]
-#     note: physical gripper is not the URDF piper_x_with_gripper
+#     note: physical gripper is not the URDF piper_x_with_gripper; 150 mm full flange-to-tip

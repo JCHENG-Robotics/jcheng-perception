@@ -38,7 +38,7 @@
 | `config/frames.yaml` | 运行时外机位静态回退 `T_base_front` | 否；回退值不是单元标定记录 |
 | `config/wrist_tf.yaml` | 腕部总线实测 TF + 手眼 | 否；眼在手随姿态变化 |
 | `config/cell_piper_x.example.yaml` | `cell` 链模板 | — |
-| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`、`cell→camera_color_optical_frame`、`tools.tcp_left` | — |
+| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm） | — |
 | `jcheng-scenarios` environment profile | 声明式 `frames`/`stations`/`zones` | 否；声明不覆盖实测 TF |
 | `jcheng-devices` `assets/calibration/` | 设备标定资产（计划布局） | 否；资产策略落地后可迁移 |
 
@@ -48,12 +48,15 @@
 ## 4. 标定顺序
 
 1. **夹爪/TCP 几何**：指尖位置、行程、开合方向。2026-11-30 已用卡尺量
-   （法兰→指尖 53.53 mm，居中；开口 25.4–126.53 mm），见 `tools.tcp_left`。
+   **完整法兰→指尖 150 mm**（53.53 mm 只是手指长度；居中；开口
+   25.4–126.53 mm），见 `tools.tcp_left`。
 2. **两相机内参**：`top` 与腕部相机；不需要机械臂运动。
-3. **`cell→base_link`**：安装图或触碰基准点。当前用 10.58 mm 垫片 + URDF
-   安装面记录，**未做触碰验证**。
+3. **`cell→base_link`**：前边缘基准。2026-11-30 用前边缘到 base_link
+   56 mm + 10.58 mm 垫片，并由 4 个手导触点验证（拟合 RMS 4.7 mm、
+   留一 max 8.83 mm）。
 4. **`cell→top_optical`**：单元里固定标定板，PnP 或 robot-world hand-eye。
-   2026-11-30 已用平放棋盘解算并做 4 折留出验证。
+   2026-11-30 用板中心在机械臂/相机中心线上的平放棋盘解算，顶置相机
+   横向无偏移（y=0，PnP -3.7 mm），4 折留出验证。
 5. **回环验收**：见 §7。
 
 腕部 `T_ee_cam`（AX=XB）后置；`cell` 链不包含它。
@@ -123,7 +126,8 @@ python3 scripts/cell_frame.py fit-touch \
 - 用卡尺/触板测指尖中点相对法兰的平移；夹爪方向用棋盘/直角尺确认。
 - 方法字段：`caliper` 或 `touch_points`。
 - 本单元的物理夹爪不是 URDF `piper_x_with_gripper` 那款；TCP 以实测为准，
-  不用 URDF 夹爪几何推导。
+  不用 URDF 夹爪几何推导。2026-11-30 实测完整法兰→指尖 **150 mm**；
+  53.53 mm 是手指长度，不是 TCP。
 
 ## 6. 配置字段
 
@@ -167,12 +171,23 @@ python3 scripts/cell_frame.py fit-touch \
 没有留出数据时只能写 `Unverified`，不能写 `Verified`。合成/桌面复算不算
 实机验证。
 
+2026-11-30 实测结果（详见证据）：
+
+| 检查 | 实测 | 结论 |
+|---|---|---|
+| `cell→base` 四点拟合 | RMS 4.7 mm，in-sample max 6.19 mm，留一 max 8.83 mm | 超过 5 mm；`Partially verified`，配置保留前边缘设计平移 |
+| `cell→top` 平面 | RMS 0.293 mm，max 0.582 mm；4 折 max 0.577 mm | 在 5 mm 内 |
+| 顶置/腕部重投影 | 0.204 px / 0.117 px | 在 2 px 内 |
+| 重复性 | 未测 | — |
+
 ## 8. 证据与版本
 
 - 证据目录：`evidence/calibration_<YYYYMMDD>_cell_frame/`，内含
   `README.md`、`summary.json`、拟合结果、残差表；模板见
   `docs/templates/cell_frame_evidence/`。首次实测见
   [`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
+  首次实测主机：`ckw@192.168.5.31:22`（Orin；会话期间从
+  `192.168.10.101` 迁移，SSH 新主机密钥已确认）。
 - 每个标定一个 `calibration_id`；数据集与评测引用它。
 - 单元改动（相机支架、夹具、桌面、夹爪）后**必须**新开日期文件，不覆盖旧
   文件；旧数据集保留旧 `calibration_id`。

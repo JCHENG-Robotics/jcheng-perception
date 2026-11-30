@@ -97,12 +97,15 @@ PiPER X 固定单元的 `cell` 链（`cell → base_link → camera_color_optica
 静态 cell 树里。ArmPi 的外参和手眼值**不迁移**到该单元；在 `cell` 链没有
 实测边之前，`scripts/cell_frame.py compose` 直接失败，不能拿它做任何评测。
 
-2026-11-30 首次实测：`cell→base_link`（10.58 mm 垫片，`Unverified`）、
-`cell→camera_color_optical_frame`（平放 11×8 / 17 mm 棋盘 PnP，平面留出
-max 0.58 mm，`Partially verified`）、`tools.tcp_left`（法兰→指尖 53.53 mm，
-`Unverified`）。腕部相机内参也已测：Gemini 305 `CV2F861000LH`，36 视角，
-`fx=369.73 / fy=369.88`，重投影 RMS 0.117 px（`Partially verified`）；腕部
-手眼 `T_ee_cam` 仍未标。证据见
+2026-11-30 首次实测（前边缘基准）：`cell→base_link` 为前边缘到 base_link
+56 mm + 10.58 mm 垫片；四个手导触点拟合 RMS 4.7 mm、留一 max 8.83 mm
+（`Partially verified`）。`cell→camera_color_optical_frame`：顶置相机在
+机械臂正前方无横向偏移，相机 y=0（PnP -3.7 mm），平面 max 0.58 mm
+（`Partially verified`）。`tools.tcp_left`：完整法兰→指尖 **150 mm**
+（53.53 mm 只是手指长度，`Unverified`）。腕部相机内参也已测：Gemini 305
+`CV2F861000LH`，36 视角，`fx=369.73 / fy=369.88`，重投影 RMS 0.117 px
+（`Partially verified`）；腕部相机在腕部、向下 30°，手眼 `T_ee_cam` 仍未标。
+证据见
 [`evidence/calibration_20261130_cell_frame/`](../evidence/calibration_20261130_cell_frame/README.md)。
 
 ## 3. 重新标定的触发条件

@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Cell frame correction (2026-11-30): the cell origin is the **base front
+  edge centre** (front edge to `base_link` 56 mm); `T_cell_base` x=-0.056,
+  z=+0.01058. Four hand-guided touch points give fit RMS 4.7 mm, in-sample
+  max 6.19 mm and leave-one-out max 8.83 mm (`Partially verified`; the
+  proposed 5 mm max is exceeded). The TCP is the measured **150 mm** full
+  flange-to-fingertip offset; 53.53 mm is the finger length only. The
+  top-camera board is centred on the arm/camera centreline and the bracket has
+  no lateral offset, so `T_cell_cam` y=0 (PnP -3.7 mm); the rotation and
+  residuals are unchanged. The wrist camera is at the wrist, 30° down; its
+  hand-eye remains uncalibrated. Records now use `ckw@192.168.5.31:22`.
 - Wrist camera intrinsics (2026-11-30): 36 accepted views of the 11x8 / 17 mm
   board on the Gemini 305 `CV2F861000LH` (`/dev/video14`, 640x480 MJPG);
   `fx=369.732 / fy=369.880`, reprojection RMS 0.117 px, and free/fixed-

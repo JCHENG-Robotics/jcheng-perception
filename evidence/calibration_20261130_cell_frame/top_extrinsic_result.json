@@ -15,9 +15,23 @@
     ],
     "square_m": 0.017,
     "thickness_m": 0.009,
+    "squares": [
+      12,
+      9
+    ],
     "A_cell_m": [
       0.325,
-      0.0,
+      -0.085,
+      0.009
+    ],
+    "B_cell_m": [
+      0.325,
+      -0.068,
+      0.009
+    ],
+    "C_cell_m": [
+      0.342,
+      -0.085,
       0.009
     ],
     "u_long_cell": [
@@ -29,7 +43,13 @@
       1.0,
       0.0,
       0.0
-    ]
+    ],
+    "centre_cell_m": [
+      0.41,
+      0.0,
+      0.009
+    ],
+    "note": "board centre on the arm/camera centreline; A/B/C were originally measured from the board edge at y=0/17 mm and map to cell y=-85/-68 mm"
   },
   "K": [
     [
@@ -66,7 +86,7 @@
       0.9977555951363625,
       -0.05645642610551511,
       0.036006170658321124,
-      0.08125949822487255
+      0.0
     ],
     [
       -0.006785308105503775,
@@ -83,7 +103,7 @@
   ],
   "camera_position_cell_m": [
     0.6094615155307236,
-    0.08125949822487255,
+    0.0,
     0.4628621338837308
   ],
   "optical_axis_cell": [
@@ -136,5 +156,12 @@
       "pose_dtrans_mm": 0.3860341654542216,
       "pose_drot_deg": 0.042113228156856156
     }
+  ],
+  "pnp_camera_y_m": -0.003740501772,
+  "camera_y_note": "PnP y=-3.7 mm; the bracket is directly in front of the arm with no lateral offset, so y is recorded as 0",
+  "notes": [
+    "Board centre y=0; A/B/C map from board-edge y=0/17 to cell y=-85/-68 mm.",
+    "Camera y=0 from the bracket measurement; PnP residual y=-3.7 mm.",
+    "Reprojection and plane residuals unchanged by the y correction."
   ]
 }

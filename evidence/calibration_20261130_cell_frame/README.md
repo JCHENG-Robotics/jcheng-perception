@@ -1,48 +1,82 @@
 # Cell frame calibration — 2026-11-30
 
-> Evidence class: **operator-side static session**. Hardware claimed: **yes,
-> static only**. No CAN frame was sent, no arm motion occurred and no task was
-> executed. The follower was disabled and outside the URDF command envelope;
-> the gateway was `DISARMED`; `piper_web`/`piper-capture` were not running.
-> Verification: `cell -> camera_color_optical_frame` = **Partially verified**;
-> top and left-wrist intrinsics = **Partially verified**; `cell -> base_link`
-> and the TCP tool offset = **Unverified**. No absolute-accuracy claim is made.
+> Evidence class: **operator-side static/teach session**. Hardware claimed:
+> **yes, static only**. The follower was hand-guided in teach mode; this
+> session sent **no CAN motion frame**. The gateway was `DISARMED`; the
+> operator-side capture service was started later, reported `connected:false`
+> and `episodes:0`, and exited cleanly. Verification:
+> `cell -> base_link` = **Partially verified**;
+> `cell -> camera_color_optical_frame` = **Partially verified**; top and
+> left-wrist intrinsics = **Partially verified**; TCP = **Unverified**. No
+> absolute-accuracy claim is made.
 
 ## 1. Session
 
 | Item | Value |
 |---|---|
 | Date | 2026-11-30 |
-| Host | AGX Orin `192.168.10.101`, user `ckw` |
+| Host | **`ckw@192.168.5.31:22`** (AGX Orin). The session started on `192.168.10.101`; the Orin moved to the `192.168.5.x` USB-Ethernet network and the new SSH host key was confirmed and trusted. |
 | Operator | owner, on site |
-| Authorization | owner-directed static measurements in the ZCode session; no arm motion |
+| Authorization | owner-directed static/teach measurements; no CAN motion frame |
 | Robot | `agilex.piper-x`, left follower (`can_follower1`), right leader read-only |
-| Gateway | manual `piper_gateway_node` PID 491284, `DISARMED`, no lease |
-| Capture service | started later by the operator; `connected:false`, `episodes=0`, exited cleanly; it held `/dev/video14` until exit |
-| Follower state at start | `enable=false`, `ctrl_mode=0`, joints `[-1.407, -2.413, 1.915, 34.456, 2.553, 14.761]`° |
-| TX check | `can_follower1` 537212 -> 537212; `can_leader1` 190 -> 190 |
+| Gateway | manual `piper_gateway_node` PID 198807, `DISARMED`, no lease |
+| Capture service | started later; `connected:false`, `episodes:0`, exited cleanly; it held `/dev/video14` until exit |
+| Follower mode | teach (`ctrl_mode=2`, `teach_status=1`), hand-guided |
+| CAN | `can_leader1`/`can_follower1` up; no motion frame from this session; the adapter probe shows `tx` unchanged |
 
-The follower pose is outside the URDF command envelope (`j2 >= 0`, `j3 <= 0`).
-No `step`, `trajectory`, gateway motion or hand reposition was performed.
+The cell datum is the table point under the **base front edge centre**. The
+base front edge is **56 mm ahead of `base_link`**; the base sits on a measured
+**10.58 mm** spacer. Table plane: `z = 0`. Axes: +X forward, +Y **left**,
++Z up (right-handed). The operator measures y positive to the right, so
+`cell_y = -operator_y`; this is why C (operator right, +200) is cell
+`y=-200` and D (operator left, -200) is cell `y=+200`.
 
-## 2. Cell datum and `cell -> base_link`
+## 2. `cell -> base_link` and the touch points
 
-- Cell origin: table point under the base mounting-pattern centre.
-- Axes: +X = base forward, +Y = base left, +Z = up, right-handed, metres.
-- Table plane: `z = 0`.
-- The base sits on a measured **10.58 mm** spacer; `base_link` (URDF origin at
-  the base bottom) is therefore 10.58 mm above the table.
-- `T_cell_base` = pure translation `(0, 0, 0.01058)`.
-- Method `caliper`; verification **Unverified**: the base pattern centre is
-  assumed to coincide with `base_link`, and no touch-point check was made.
+The follower was hand-guided so the **fingertip midpoint** touched four tape
+marks. Each pose was read with the read-only `piper_adapter.sh probe`; no
+frame was sent. FK uses the `piper_x` modified-DH table, the measured
+**150 mm** full flange-to-fingertip tool, and the front-edge cell datum.
+
+| Point | cell (m) | joints (deg) | base TCP (m) | residual (mm) |
+|---|---|---|---|---|
+| A | `(0.300, 0.000, 0)` | `[0.663, 107.141, -68.033, 56.387, 0.468, 1.908]` | `(0.3560, 0.0026, -0.0132)` | `(0, -2.6, +2.6)` |
+| B | `(0.500, 0.000, 0)` | `[0.524, 145.256, -134.808, 80.542, 0.649, 0.0]` | `(0.5458, 0.0029, -0.0111)` | `(+10.2, -2.9, +0.5)` |
+| C | `(0.300, -0.200, 0)` | `[-28.668, 114.343, -79.512, 57.918, 1.497, -30.175]` | `(0.3568, -0.2006, -0.0119)` | `(-0.8, +0.6, +1.3)` |
+| D | `(0.300, +0.200, 0)` | `[30.679, 114.311, -79.541, 59.141, 0.0, 34.092]` | `(0.3475, 0.2061, -0.0118)` | `(+8.5, -6.1, +1.2)` |
+
+The four-point rigid fit (Kabsch):
+
+```text
+T_cell_base(fit) =
+  [ 0.99983,  0.01715,  0.00624, -0.05143]
+  [-0.01715,  0.99985,  0.00028,  0.00414]
+  [-0.00624, -0.00039,  0.99998,  0.01449]
+  [ 0.00000,  0.00000,  0.00000,  1.00000]
+```
+
+- In-sample translation RMS **4.69 mm**, max **6.19 mm**, angular proxy
+  **1.77°**;
+- leave-one-out worst hold-out error **8.83 mm** (B);
+- A/C are within 3 mm; B/D carry ~10 mm of hand-guided positioning error at
+  the extended/side poses, so the proposed 5 mm max is exceeded. The config
+  keeps the design translation from the front edge and spacer, with this
+  residual recorded; the fit is not used to redefine the cell axes.
+
+The recorded `cell -> base_link` edge is the design translation:
 
 ```text
 T_cell_base =
-  [1, 0, 0, 0]
+  [1, 0, 0, -0.056]
   [0, 1, 0, 0]
   [0, 0, 1, 0.01058]
   [0, 0, 0, 1]
 ```
+
+Verification **Partially verified**: the front edge to `base_link` 56 mm comes
+from the touch/FK combination and the operator's datum measurement; the base
+pattern centre is assumed to coincide with `base_link`. No absolute-accuracy
+claim.
 
 ## 3. Top camera intrinsics
 
@@ -66,119 +100,95 @@ A first 24-view burst was rejected: 13 views had zero corner shift and the
 total board-plane variation was about 2°, producing `fx=546.5 / fy=1033.5`
 (an impossible 1.9:1 aspect ratio). Those images are not used.
 
-The k3 term is large because the lens is wide and the board is small in the
-frame. A fixed-principal-point solve gives `fx=371.6 / fy=370.3`, within 1.4%
-of the free solve; the free solve is recorded.
-
 ## 4. Top camera extrinsics `cell -> camera_color_optical_frame`
 
-Board was placed flat on the table with the long (12-square) edge along +Y and
-the short (9-square) edge along +X. Marked inner corners, measured from the
-cell origin:
+The board was placed flat with its **centre on the arm/camera centreline**;
+its A inner corner is at cell `y=-85 mm`, B at `y=-68 mm`, C at `(342,-85) mm`
+(the original A/B/C y=0/17 mm were board-edge coordinates; the board centre is
+85 mm from that edge). The top-camera bracket is **directly in front of the
+arm with no lateral offset**, so the camera y is recorded as 0; PnP gives
+`y=-3.7 mm`.
 
-```text
-A = (325,   0) mm    # nearest the base
-B = (325,  17) mm    # A + 17 mm along the long edge (+Y)
-C = (342,   0) mm    # A + 17 mm along the short edge (+X)
-board top surface z = 9 mm
-```
-
-The final image has no ruler on the board (an earlier image with a metal ruler
-was rejected because corner detection failed). 88 inner corners were detected
-and refined with `cornerSubPix`.
-
-```text
-T_cell_cam =
-  [ 0.066616304070,  0.782413595118, -0.619185944774, 0.609461515531]
-  [ 0.997755595136, -0.056456426106,  0.036006170658, 0.081259498225]
-  [-0.006785308106, -0.620194838841, -0.784418460688, 0.462862133884]
-  [ 0.000000000000,  0.000000000000,  0.000000000000, 1.000000000000]
-```
-
-- Camera position in cell: `(0.609, 0.081, 0.463)` m.
+- Camera position in cell: `(0.609, 0, 0.463)` m.
 - Optical axis in cell: `(-0.619, 0.036, -0.784)`; the camera looks down and
-  back toward the arm, consistent with a front-mounted top view.
+  back toward the arm.
 - Board distance: 0.506 m.
 - Reprojection RMS **0.204 px**, max **0.408 px**.
 - 3D error on the board plane: RMS **0.293 mm**, max **0.582 mm**.
-- 4-fold cross-validation (22 held-out corners per fold):
+- 4-fold cross-validation (22 held-out corners per fold): plane RMS
+  0.282–0.324 mm, plane max 0.448–0.577 mm, pose variation 0.275–0.571 mm /
+  0.029–0.063°.
 
-| Fold | Reprojection RMS (px) | Plane RMS (mm) | Plane max (mm) | Pose dT (mm) | Pose dR (deg) |
-|---|---|---|---|---|---|
-| 0 | 0.206 | 0.289 | 0.448 | 0.571 | 0.063 |
-| 1 | 0.225 | 0.324 | 0.563 | 0.493 | 0.054 |
-| 2 | 0.209 | 0.309 | 0.577 | 0.275 | 0.029 |
-| 3 | 0.203 | 0.282 | 0.485 | 0.386 | 0.042 |
+```text
+T_cell_cam =
+  [ 0.066616304069,  0.782413595112, -0.619185944783, 0.609461515535]
+  [ 0.997755595136, -0.056456426108,  0.036006170652, 0.000000000000]
+  [-0.006785308113, -0.620194838849, -0.784418460682, 0.462862133881]
+  [ 0.000000000000,  0.000000000000,  0.000000000000, 1.000000000000]
+```
 
-The A-corner assignment is unambiguous: the two solutions with the camera
-above the table place A at the image top-left (camera position
-`(0.609, 0.081, 0.463)`, looking `-X`) or bottom-right (`(0.160, 0.089,
-0.463)`, looking `+X`). A is the corner nearest the base, which is the image
-top edge, so the top-left solution is the physical one.
+The earlier `y=+0.081259` solution was the board-edge offset: it placed the
+camera 0.17 m from the physically centred board. The corrected, centred-board
+PnP gives `y=-3.7 mm`; the bracket measurement records 0.
 
 ## 5. Left wrist camera intrinsics
 
 - Camera: Gemini 305, serial `CV2F861000LH`, `/dev/video14`, 640x480 MJPG.
-- Board: 11x8 / 17 mm, same board as the top camera.
+- The camera is mounted at the wrist, angled **30° downward**; this is the
+  mount prior for the wrist hand-eye, which is **not** calibrated here.
 - 36 accepted views; board width 189–255 px, view angles 168.5–177.8°.
-- OpenCV `calibrateCameraExtended`, free principal point, RMS **0.117 px**.
+- Free solve `fx=369.732 / fy=369.880`, RMS **0.117 px**; the fixed
+  principal-point solve `fx=367.524 / fy=367.647` agrees within 0.6%.
 
 ```text
 K = [369.732, 0.000, 319.188
      0.000, 369.880, 240.875
      0.000, 0.000, 1.000]
 D = [-0.01665, 0.00541, 0.00040, 0.00067, 0.00289]
-std = [0.960, 0.955, 0.321, 0.368, 0.002, 0.007]
 ```
 
-A fixed-principal-point solve gives `fx=367.524 / fy=367.647`, RMS 0.117 px,
-within 0.6% of the free solve; the free solve is recorded. Two earlier
-attempts were rejected: one had only two flat poses (free `fx=185.5`, a
-degenerate planar solution), the other was completely static. A third capture
+Two earlier attempts were rejected: one had only two flat poses (free
+`fx=185.5`, degenerate), the other was completely static. A third capture
 returned no frames because the operator-side capture service held
-`/dev/video14`; that service was `connected:false`, had `episodes=0`, and
+`/dev/video14`; that service reported `connected:false`, `episodes:0`, and
 exited cleanly without sending an arm command.
-
-Verification **Partially verified**: one session, one board, free/fixed solves
-agree. The wrist hand-eye `T_ee_cam` is **not** calibrated here.
 
 ## 6. TCP tool offset
 
 The physical parallel-jaw gripper is **not** the URDF
-`piper_x_with_gripper` model. The TCP is therefore a measured tool offset on
-the moving `flange_link`, not a static cell edge and not a URDF-derived value.
+`piper_x_with_gripper` model. The TCP is a measured tool offset on the moving
+`flange_link`, not a static cell edge and not a URDF-derived value.
 
-- Flange face to fingertip midpoint: **53.53 mm**, along the tool axis.
+- **Full flange face to fingertip midpoint: 150 mm** (caliper).
+- **53.53 mm is the finger length only**, not the flange-to-tip distance.
 - Centred, no lateral offset.
 - Gripper gap: **25.4 mm closed**, **126.53 mm open**, stroke **101.13 mm**.
-- URDF gripper joint 0–0.1 m maps to `gap_mm ≈ 25.4 + 1011.3 x q` (the 1.13 mm
-  difference from the 100 mm nominal stroke is recorded).
-- `T_flange_tcp` = translation `(0, 0, 0.05353)`; rotation identity assumed.
-- Verification **Unverified**: the jaw axis, any flange tilt and the fingertip
-  geometry were not independently measured.
+- `T_flange_tcp` = translation `(0, 0, 0.150)`; rotation identity assumed.
+- Verification **Unverified**: jaw axis, flange tilt and finger compliance
+  are not independently measured.
 
 ```text
 T_flange_tcp =
   [1, 0, 0, 0]
   [0, 1, 0, 0]
-  [0, 0, 1, 0.05353]
+  [0, 0, 1, 0.150]
   [0, 0, 0, 1]
 ```
 
 ## 7. What is not verified
 
-- Base mounting-pattern centre vs `base_link` origin (assumed coincident).
+- Base pattern centre vs `base_link` origin (assumed coincident).
 - TCP tilt, jaw-axis direction, finger compliance and effort.
-- Touch-point check of `cell -> base_link`.
-- Wrist hand-eye `T_ee_cam` (the wrist intrinsics above are measured; the
-  eye-in-hand transform is not).
+- The 56 mm front-edge-to-`base_link` distance and the four touch points:
+  hand-guided, max 8.83 mm leave-one-out.
+- Wrist hand-eye `T_ee_cam` (the wrist intrinsics are measured; the camera is
+  mounted at the wrist, 30° down; the eye-in-hand transform is not).
 - Thermal drift, repeated sessions, and any absolute-accuracy claim.
-- The camera exposure was set manually to 200 / gain 24 for the calibration;
-  it was restored to auto mode after the session.
 
 ## 8. Raw data
 
-The raw images remain outside the repository on the Orin:
+The raw images and probe logs remain outside the repository on the Orin,
+reached at **`ckw@192.168.5.31:22`**:
 
 ```text
 ~/Areas/robotics-lab/cell_frame_20261130/
@@ -188,19 +198,26 @@ The raw images remain outside the repository on the Orin:
   top_intrinsics_result.json
   top_extrinsic_result.json
   wrist_intrinsics_result.json
+  touch_points.json           A/B/C/D cell/base pairs and joints
+  cell_fit_result.json        four-point fit and leave-one-out
 ```
 
-The repository includes the three result JSONs, a board-only crop of the flat
-image and the wrist-camera view. No image containing people is committed.
+The repository includes the result JSONs, the touch points, a board-only crop
+of the flat image and the wrist-camera view. No image containing people is
+committed.
 
 ## 9. Reproduction
 
-1. Use the 11x8 / 17 mm board and the cell datum above.
+1. Use the 11x8 / 17 mm board and the cell datum above (base front edge,
+   table z=0, +Y left).
 2. Top intrinsics: `calibrateCamera` with the 30 images, 640x480.
 3. Wrist intrinsics: `calibrateCamera` with the 36 accepted images, 640x480.
-4. Top extrinsic: `solvePnP` with A/B/C and the 17 mm grid, board `z = 9 mm`.
-5. Cross-check with a held-out corner split; do not accept a solve whose
-   `fx/fy` ratio departs from 1, whose camera lies below the table, or whose
-   free/fixed-principal-point solves disagree by more than ~1%.
-6. Re-run `python3 scripts/cell_frame.py --config config/cell_piper_x.yaml
+4. Top extrinsic: place the board centred on the arm/camera centreline
+   (A at cell y=-85 mm); `solvePnP` with the 17 mm grid, board `z=9 mm`.
+5. Touch points: hand-guide the fingertip midpoint to A/B/C/D; read with the
+   read-only probe; FK with the 150 mm tool; fit and leave-one-out.
+6. Do not accept a solve whose `fx/fy` ratio departs from 1, whose camera lies
+   below the table, or whose free/fixed-principal-point solves disagree by
+   more than ~1%.
+7. Re-run `python3 scripts/cell_frame.py --config config/cell_piper_x.yaml
    validate --check-evidence` after any edit.
