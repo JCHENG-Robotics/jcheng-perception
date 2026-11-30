@@ -55,7 +55,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             python3-colcon-common-extensions \
-            python3-numpy python3-yaml python3-opencv \
+            python3-numpy python3-yaml python3-opencv python3-pytest \
             ros-jazzy-cv-bridge ros-jazzy-tf2-ros
       - name: Build packages
         shell: bash
@@ -66,7 +66,14 @@ jobs:
             jcheng_perception_core \
             jcheng_perception_edge \
             jcheng_perception_gpu \
-            jcheng_perception_scene
+            jcheng_perception_scene \
+            jcheng_perception_relay
+      - name: Relay tests (source domain -> 42, two rclpy contexts)
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q
 
   # Robot-bound: the Pi 5 edge runs inside the vendor ROS 2 Humble container.
   # Build only the packages deployed there; the GPU node is Jazzy-only.

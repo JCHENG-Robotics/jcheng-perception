@@ -133,6 +133,7 @@ jcheng-perception/
 │   ├── jcheng_perception_core/   # pure Python, no ROS dependency
 │   ├── jcheng_perception_edge/   # Pi 5 node + synthetic scene + wrist_tf
 │   ├── jcheng_perception_gpu/    # laptop GPU detector node (YOLO + sam3_advisor)
+│   ├── jcheng_perception_relay/  # domain-0 uplink copy to capability domain 42
 │   └── jcheng_perception_scene/  # offline ore S1 (ROS-free, no weights)
 ├── scripts/
 │   ├── simulate_pipeline.py      # offline full-pipeline simulation
@@ -140,7 +141,7 @@ jcheng-perception/
 │   ├── cell_frame.py             # cell frame validator/composer
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 182 ROS-free tests
+├── tests/                        # 197 ROS-free tests
 └── capability.yaml
 ```
 
@@ -164,6 +165,7 @@ source /opt/ros/jazzy/setup.bash     # host default; the Pi edge still builds on
 colcon build --packages-select \
   jcheng_perception_msgs jcheng_perception_core \
   jcheng_perception_edge jcheng_perception_gpu \
+  jcheng_perception_relay \
   jcheng_perception_scene          # offline ore S1 only; omit for runtime-only builds
 source install/setup.bash
 ```
@@ -194,7 +196,15 @@ ros2 launch jcheng_perception_edge pi5_edge.launch.py
 
 # Laptop GPU
 ros2 launch jcheng_perception_gpu laptop_gpu.launch.py
+
+# Optional: copy the uplink frames from domain 0 to the capability domain 42
+# for the M3 skill-intent consumer (same JPEG bytes and capture stamp)
+ros2 run jcheng_perception_relay uplink_relay --config \
+  "$(ros2 pkg prefix jcheng_perception_relay)/share/jcheng_perception_relay/config/relay.yaml"
 ```
+
+The relay is a thin cross-domain copy; its boundary, configuration and
+validation are in [RELAY.md](docs/RELAY.md). It has no systemd unit yet.
 
 Production uses the systemd split stack (`deploy/systemd/`), one unit per
 ingress/fusion/TF process with restart budgets and an `OnFailure` alert; see
@@ -211,6 +221,7 @@ a wrist observation is dropped when `camera_optical_measured` is missing.
 | Topic | Type | QoS | Semantics |
 |---|---|---|---|
 | `/perception/uplink/<cam>/image_compressed` | `sensor_msgs/CompressedImage` | best effort, depth 1 | JPEG; `header.stamp` = capture time |
+| same uplink topics on domain 42 | `sensor_msgs/CompressedImage` | best effort, depth 1 | `uplink_relay` copy from domain 0; bytes, format and stamp unchanged |
 | `/perception/detections/<cam>` | `Detection2DArray` | best effort, depth 10 | image-frame boxes/keypoints; stamp returned unchanged |
 | `/perception/observations/<cam>` | `TargetObservation` | best effort, depth 10 | single-camera 3D observation (debug/evidence) |
 | `/perception/targets` | `FusedTargetArray` | best effort, depth 10 | fused target; 30 Hz predicted output |
@@ -231,8 +242,8 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Output track | 1 confirmed, two-view fused, weights 0.21 / 0.79, phase FINE |
 | Real-model CPU smoke | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s (first frame), 4 boxes each |
 | Real-model GPU smoke | RTX 3060: Ultralytics steady **9.0 ms (FP32) / 7.4 ms (FP16)** per image; ROS node 54.3 ms/frame average |
-| Unit tests | 142 passed (current `main`, 2026-11-30) |
-| colcon build | 4 packages (Jazzy host) |
+| Unit tests | 197 passed (current `main`, 2026-11-30) |
+| colcon build | 5 packages (Jazzy host) |
 
 > These synthetic numbers are not hardware accuracy or latency validation. The
 > real-model smoke test is **single-image inference**, not Pi 5/camera/network

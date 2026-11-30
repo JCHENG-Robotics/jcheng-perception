@@ -8,6 +8,18 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Domain-42 uplink relay (2026-11-30): new ROS-free
+  `jcheng_perception_core.relay` config parser and the `jcheng_perception_relay`
+  Jazzy package (`uplink_relay`), which copies
+  `/perception/uplink/<camera_id>/image_compressed` from the perception domain
+  (0) to the capability domain 42 with two `rclpy` contexts in one process. The
+  frames are forwarded byte-for-byte with the capture `header.stamp` intact; no
+  decode, re-encode, re-stamp, TF, fused target or motion publication. The sink
+  domain must be 42 and may not equal the source; validation happens before any
+  DDS context is created. 7 ROS-free config tests and 3 local Jazzy two-context
+  tests (source domain 91 -> 42) pass; the real Pi/laptop topology,
+  CycloneDDS discovery and a systemd unit are not deployed, so deployment is
+  Unverified.
 - Wrist hand-eye (2026-11-30): TSAI `flange_link -> camera` from a
   preview-gated 7-waypoint adapter trajectory (29.7 s, j4 15.7-32.0°, j5
   -10.1-18.0° pitch, j6 fixed 12°). 225 board detections over the run

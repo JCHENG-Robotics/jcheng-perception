@@ -1,0 +1,9 @@
+# Perception uplink (domain 0) -> capability domain 42.
+# The relay copies the compressed frames unchanged; the topic names match the
+# Pi edge uplinks configured in config/cameras.yaml.
+source_domain_id: 0
+sink_domain_id: 42
+topics:
+  - /perception/uplink/d435i_ext/image_compressed
+  - /perception/uplink/aurora_wrist/image_compressed
+qos_depth: 1

@@ -27,6 +27,7 @@
 | SAM3 + Qwen advisor client | Complete offline + two-frame HTTP smoke (2026-11-26); **not deployed** | `docs/ADVISOR.md`; capacity ~0.52 req/s, p50 4.44 s |
 | `jcheng-interfaces` v0.2.0 runtime adoption | Explicit waiver (2026-11-27) | No `jcheng_interfaces` imports; provisional message package |
 | Multi-pose and moving-target accuracy | Not started | — |
+| Domain-42 uplink relay (camera copy) | Complete, local Jazzy only (2026-11-30) | `docs/RELAY.md`; 7 config + 3 two-context tests; real Pi/laptop topology Unverified |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
 | Ore scene understanding S1 (offline instance segmentation) | Complete, offline only (2026-11-26) | `evidence/ore_scene_s1_20261126/`; synthetic verified, real-ore accuracy Unverified |
