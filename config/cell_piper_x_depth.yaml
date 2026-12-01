@@ -25,7 +25,8 @@ camera:
   align: D2C_SW (depth registered to the colour pixel grid)
   # Multiplier applied to the raw millimetre-nominal depth values.
   depth_scale: 0.8446
-  depth_scale_reported_m: 0.001
+  # get_depth_scale() value, millimetres per raw unit.
+  depth_scale_reported_mm: 1.0
   verification: Partially verified
   evidence: evidence/depth_target_20261201/README.md
   invalidation_triggers:

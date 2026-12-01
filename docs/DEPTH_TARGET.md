@@ -22,7 +22,7 @@ repeatability and ~2 deg yaw noise. It is not a metrology claim.
 | Streams | depth 640x480 @30 Y16, colour 640x480 @30 MJPG |
 | Registration | `D2C_SW`, depth warped to the colour pixel grid |
 | `camera.depth_scale` | `0.8446` (multiplier on the raw millimetre-nominal values) |
-| `depth_scale_reported_m` | `0.001` (what the SDK/device claim) |
+| `depth_scale_reported_mm` | `1.0` (the SDK/device claim, mm per unit) |
 | Table check window | `x 0.05..0.55`, `y -0.30..0.30` m |
 | Detector window | `x 0.05..0.55`, `y -0.25..0.30` m; `z 4..150 mm`; top band 10 mm; `min_bottom_m 30 mm` |
 

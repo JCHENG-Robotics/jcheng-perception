@@ -19,7 +19,7 @@
 | SDK | `pyorbbecsdk2` 2.0.18 (Orbbec SDK 2.7.6) in `~/venvs/orbbec` |
 | Streams | depth 640x480 @30 `Y16`; colour 640x480 @30 `MJPG` |
 | Registration | `D2C_SW` (depth warped to the colour pixel grid) |
-| Depth unit | SDK reports `1.0` mm and the device flexible-unit property reads `1.0`; the cell-consistent scale is **0.8446** (§2) |
+| Depth unit | SDK `get_depth_scale()` reports `1.0` mm/unit (meta `depth_scale_reported_mm`) and the device flexible-unit property reads `1.0`; the cell-consistent scale is **0.8446** (§2) |
 
 The wheel was installed with `pip install --no-deps` (no Python deps; numpy
 and OpenCV come from the system site-packages in a `--system-site-packages`
