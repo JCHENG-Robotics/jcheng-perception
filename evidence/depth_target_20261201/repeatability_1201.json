@@ -1,0 +1,239 @@
+{
+ "frames": 10,
+ "center_mean_m": [
+  0.278115,
+  0.222026,
+  0.037057
+ ],
+ "center_std_mm": [
+  0.734,
+  1.298,
+  0.415
+ ],
+ "center_spread_p95_mm": 2.261,
+ "center_spread_max_mm": 2.573,
+ "yaw_mean_deg": 12.785,
+ "yaw_std_deg": 1.969,
+ "length_mean_mm": 113.58,
+ "length_std_mm": 1.87,
+ "width_mean_mm": 74.18,
+ "width_std_mm": 1.02,
+ "height_mean_mm": 37.06,
+ "height_std_mm": 0.41,
+ "table_scale_mean": 0.844502,
+ "table_scale_std": 8.9e-06,
+ "table_scale_min": 0.844487,
+ "table_scale_max": 0.844515,
+ "rows": [
+  {
+   "frame": 0,
+   "center_m": [
+    0.277271,
+    0.220347,
+    0.037042
+   ],
+   "yaw_deg": 9.026,
+   "dimensions_m": [
+    0.109302,
+    0.074155
+   ],
+   "height_m": 0.037042,
+   "fill": 0.918,
+   "boundary_rms_mm": 17.63,
+   "points": 3706,
+   "top_points": 2813,
+   "table_scale": 0.8445,
+   "table_rms_mm": 2.303,
+   "table_tilt_deg": 0.64
+  },
+  {
+   "frame": 1,
+   "center_m": [
+    0.277895,
+    0.22206,
+    0.03772
+   ],
+   "yaw_deg": 13.83,
+   "dimensions_m": [
+    0.11363,
+    0.073206
+   ],
+   "height_m": 0.03772,
+   "fill": 0.875,
+   "boundary_rms_mm": 17.92,
+   "points": 3672,
+   "top_points": 2739,
+   "table_scale": 0.844515,
+   "table_rms_mm": 2.264,
+   "table_tilt_deg": 0.635
+  },
+  {
+   "frame": 2,
+   "center_m": [
+    0.276637,
+    0.222426,
+    0.036555
+   ],
+   "yaw_deg": 12.747,
+   "dimensions_m": [
+    0.116944,
+    0.073331
+   ],
+   "height_m": 0.036555,
+   "fill": 0.85,
+   "boundary_rms_mm": 17.97,
+   "points": 3672,
+   "top_points": 2834,
+   "table_scale": 0.844504,
+   "table_rms_mm": 2.299,
+   "table_tilt_deg": 0.642
+  },
+  {
+   "frame": 3,
+   "center_m": [
+    0.278824,
+    0.221736,
+    0.037567
+   ],
+   "yaw_deg": 14.1,
+   "dimensions_m": [
+    0.113723,
+    0.07256
+   ],
+   "height_m": 0.037567,
+   "fill": 0.89,
+   "boundary_rms_mm": 17.58,
+   "points": 3739,
+   "top_points": 2861,
+   "table_scale": 0.844487,
+   "table_rms_mm": 2.315,
+   "table_tilt_deg": 0.64
+  },
+  {
+   "frame": 4,
+   "center_m": [
+    0.27899,
+    0.223074,
+    0.03654
+   ],
+   "yaw_deg": 14.488,
+   "dimensions_m": [
+    0.114717,
+    0.073585
+   ],
+   "height_m": 0.03654,
+   "fill": 0.861,
+   "boundary_rms_mm": 18.18,
+   "points": 3649,
+   "top_points": 2773,
+   "table_scale": 0.844507,
+   "table_rms_mm": 2.309,
+   "table_tilt_deg": 0.64
+  },
+  {
+   "frame": 5,
+   "center_m": [
+    0.277823,
+    0.220915,
+    0.036734
+   ],
+   "yaw_deg": 12.659,
+   "dimensions_m": [
+    0.112345,
+    0.073674
+   ],
+   "height_m": 0.036734,
+   "fill": 0.896,
+   "boundary_rms_mm": 17.61,
+   "points": 3672,
+   "top_points": 2838,
+   "table_scale": 0.84449,
+   "table_rms_mm": 2.292,
+   "table_tilt_deg": 0.64
+  },
+  {
+   "frame": 6,
+   "center_m": [
+    0.278938,
+    0.219623,
+    0.037463
+   ],
+   "yaw_deg": 9.853,
+   "dimensions_m": [
+    0.112475,
+    0.07563
+   ],
+   "height_m": 0.037463,
+   "fill": 0.856,
+   "boundary_rms_mm": 18.11,
+   "points": 3735,
+   "top_points": 2930,
+   "table_scale": 0.844499,
+   "table_rms_mm": 2.286,
+   "table_tilt_deg": 0.638
+  },
+  {
+   "frame": 7,
+   "center_m": [
+    0.277777,
+    0.223708,
+    0.037138
+   ],
+   "yaw_deg": 15.402,
+   "dimensions_m": [
+    0.11414,
+    0.074813
+   ],
+   "height_m": 0.037138,
+   "fill": 0.884,
+   "boundary_rms_mm": 18.22,
+   "points": 3637,
+   "top_points": 2788,
+   "table_scale": 0.844495,
+   "table_rms_mm": 2.299,
+   "table_tilt_deg": 0.641
+  },
+  {
+   "frame": 8,
+   "center_m": [
+    0.278551,
+    0.222914,
+    0.037206
+   ],
+   "yaw_deg": 14.185,
+   "dimensions_m": [
+    0.114505,
+    0.075611
+   ],
+   "height_m": 0.037206,
+   "fill": 0.845,
+   "boundary_rms_mm": 18.4,
+   "points": 3709,
+   "top_points": 2839,
+   "table_scale": 0.844503,
+   "table_rms_mm": 2.267,
+   "table_tilt_deg": 0.636
+  },
+  {
+   "frame": 9,
+   "center_m": [
+    0.27844,
+    0.223459,
+    0.036605
+   ],
+   "yaw_deg": 11.562,
+   "dimensions_m": [
+    0.11397,
+    0.075186
+   ],
+   "height_m": 0.036605,
+   "fill": 0.848,
+   "boundary_rms_mm": 18.12,
+   "points": 3727,
+   "top_points": 2873,
+   "table_scale": 0.844515,
+   "table_rms_mm": 2.315,
+   "table_tilt_deg": 0.642
+  }
+ ]
+}

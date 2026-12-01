@@ -1,0 +1,51 @@
+# Registered depth source for the fixed PiPER X cell (top Gemini 335L).
+#
+# This is a source profile, not a transform edge: the camera pose stays in
+# config/cell_piper_x.yaml (cell -> camera_color_optical_frame). The depth
+# stream is registered to that colour pixel grid and its values are scaled by
+# camera.depth_scale before they are treated as metres.
+#
+# 2026-12-01 measurement (evidence/depth_target_20261201/README.md):
+# the SDK reports a 1.0 mm unit and the device's flexible depth-unit property
+# reads 1.0, but with unit 1.0 the registered table plane sits ~88 mm off
+# z = 0. The cell-consistent multiplier that puts the observed table at z = 0
+# is 0.8446: over 114k table points the mean z is 0.0 mm, the plane RMS is
+# 0.9 mm and the tilt 0.68 deg. The per-pixel measured/predicted ratio is
+# 1.184-1.193 depending on the pixel selection (about 1 % spread). This is a
+# calibration against the cell frame, not a metrology claim about the sensor.
+schema: jcheng.perception.depth_source.v1
+id: top_depth_piper_x_20261201
+frame: camera_color_optical_frame
+camera:
+  sensor: Orbbec Gemini 335L
+  serial: CP2C8630023G
+  sdk: pyorbbecsdk2 2.0.18 / Orbbec SDK 2.7.6
+  depth_stream: 640x480@30 Y16
+  color_stream: 640x480@30 MJPG
+  align: D2C_SW (depth registered to the colour pixel grid)
+  # Multiplier applied to the raw millimetre-nominal depth values.
+  depth_scale: 0.8446
+  depth_scale_reported_m: 0.001
+  verification: Partially verified
+  evidence: evidence/depth_target_20261201/README.md
+  invalidation_triggers:
+    - The top-camera bracket, the arm base or the table is moved.
+    - The depth stream profile, alignment mode or SDK/firmware changes.
+table_check:
+  # Cell-frame window used to estimate the scale and check the plane. It must
+  # not contain the arm base; the gripper may cross it but is above the band.
+  x_range_m: [0.05, 0.55]
+  y_range_m: [-0.30, 0.30]
+roi:
+  # Working window for the target search. It excludes the arm base behind the
+  # cell origin and keeps the reachable table area.
+  x_range_m: [0.05, 0.55]
+  y_range_m: [-0.25, 0.30]
+detector:
+  z_min_m: 0.004
+  z_max_m: 0.15
+  top_band_m: 0.010
+  min_points: 200
+  # A target must touch the table; clusters whose low percentile is higher
+  # than this are rejected as hanging objects (gripper, arm).
+  min_bottom_m: 0.030
