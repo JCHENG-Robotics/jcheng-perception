@@ -1,0 +1,11 @@
+skipping frame: right edge is not straight (rms 13.65 mm, max 27.90 mm)
+skipping frame: the two edges are not perpendicular (-7.5 deg)
+skipping frame: right edge has too few inliers (15/43)
+skipping frame: measured centre moved 22.2 mm from the seed (limit 20.0 mm)
+skipping frame: measured centre moved 22.1 mm from the seed (limit 20.0 mm)
+skipping frame: the two edges are not perpendicular (-6.2 deg)
+skipping frame: the two edges are not perpendicular (-6.9 deg)
+skipping frame: the two edges are not perpendicular (-8.2 deg)
+skipping frame: right edge is not straight (rms 12.94 mm, max 24.04 mm)
+skipping frame: right edge is not straight (rms 12.25 mm, max 28.12 mm)
+no frame produced a known-rectangle measurement
