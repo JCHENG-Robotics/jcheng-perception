@@ -23,6 +23,21 @@ their original narrative order.
   capture meta with a separate `processed_at`. No arm motion. Evidence:
   `evidence/depth_topface_20261201/`; docs: `docs/DEPTH_TARGET.md`.
 
+- Reagent-tray depth limit (2026-12-01): the 128 x 86 mm white translucent
+  compartment tray was placed in the cell and captured over 10 frames. Its
+  top is transparent in the depth band: the detector returns the internal
+  compartment grid (~54 x 39 mm at 17.7 mm) or the neighbouring black
+  fixture, and the tray-ROI 10-frame yaw std is **33 deg** (footprint
+  53-92 mm, height 14-42 mm). It is **not** a usable depth top-face target.
+  The colour known-rectangle measures the outer rectangle at
+  `(0.3482, -0.0052)` m, yaw `2.05 deg` (edge RMS 0.66 mm, reprojection
+  0.30 px); the depth-vs-colour difference is 25/32 mm and 1.8 deg, but the
+  depth side is unstable and measures the grid, not the outer rim. The MVE's
+  depth gate correctly rejects the tray payload (width < 50 mm); the colour
+  target plans the seven pick/place segments. The translucent lidded box
+  remains the usable depth target (0.24 deg). No arm motion. Evidence:
+  `evidence/depth_tray_20261201/`.
+
 - Depth board check (2026-12-01): an 11 x 8 board with 17 mm squares (the
   recorded calibration board, 9 mm thick) on the table lands at cell
   `z = 9.1 mm` through the registered `cell -> camera` edge, and the aligned
