@@ -82,6 +82,7 @@ _SEARCH_NMS_M = 0.012
 _SEARCH_CANDIDATE_NMS_M = 0.015
 _SEARCH_RING_M = 0.015
 _SEARCH_INSET_M = 0.004
+_SEARCH_MIN_INLIERS = 30
 
 
 @dataclasses.dataclass(frozen=True)
@@ -339,8 +340,12 @@ def search_known_rectangle(
 
     Candidates are the filled-footprint correlation peaks, highest score
     first. A low-contrast top face can bias the filled-template orientation,
-    so each candidate gets a small seed-yaw sweep before the edge fit gives
-    up. The first candidate that passes the known-rectangle gates wins.
+    so each candidate gets a small seed-yaw sweep. Every candidate's first
+    successful fit is considered; the search-level gates reject a weak fit
+    (worst edge RMS above 1.5 mm, or fewer than 30 inliers on either edge) and
+    the highest filled-footprint score wins, with edge RMS and inlier count as
+    tie-breakers. This is what keeps a crisp but wrong table/reflection
+    rectangle from outranking the tray.
 
     Returns ``(RectangleTarget, SearchCandidate)``. The candidate is the
     effective seed (centre and swept yaw) the edge fit used, so a caller can
@@ -360,7 +365,11 @@ def search_known_rectangle(
         min_score=min_score, min_contrast=min_contrast,
         max_candidates=max_candidates)
     kwargs = dict(detect_kwargs or {})
-    kwargs.setdefault('max_shift_m', 0.035)
+    kwargs.setdefault('max_shift_m', 0.030)
+    # The tray top face is a crisp rectangle when visible; a weak fit is a
+    # table/reflection false positive, not a grasp target.
+    kwargs.setdefault('max_edge_rms_m', 0.0015)
+    best = None
     for candidate in candidates:
         for offset_deg in (0.0, -10.0, 10.0, -20.0, 20.0, -30.0, 30.0):
             seed_yaw = candidate.yaw_rad + math.radians(offset_deg)
@@ -370,11 +379,24 @@ def search_known_rectangle(
                     seed_yaw, length_m, width_m, height_m, **kwargs)
             except RectangleError:
                 continue
-            return result, SearchCandidate(
+            if min(edge.inliers for edge in result.edges) < _SEARCH_MIN_INLIERS:
+                # One short edge is a partial/table fit, not the tray.
+                continue
+            effective = SearchCandidate(
                 score=candidate.score, center_m=candidate.center_m,
                 yaw_rad=seed_yaw, contrast=candidate.contrast)
-    raise RectangleError(
-        'no candidate passed the known-rectangle gates')
+            key = (
+                -candidate.score,
+                max(edge.rms_m for edge in result.edges),
+                -min(edge.inliers for edge in result.edges),
+            )
+            if best is None or key < best[0]:
+                best = (key, result, effective)
+            break
+    if best is None:
+        raise RectangleError(
+            'no candidate passed the known-rectangle gates')
+    return best[1], best[2]
 
 
 def _result_summary(measurements, resolution, mode):
