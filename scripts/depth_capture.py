@@ -196,7 +196,8 @@ def main(argv=None):
             else _profile_summary(colour_profile),
             'align_mode': 'D2C_SW' if colour_profile is not None
             else 'DISABLED',
-            'depth_scale_reported_m': float(
+            # get_depth_scale() returns millimetres per raw unit.
+            'depth_scale_reported_mm': float(
                 depth_frame.get_depth_scale()),
             'depth_scale': args.depth_scale,
             'captured_frames': int(stack.shape[0]),

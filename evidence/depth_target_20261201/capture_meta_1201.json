@@ -65,7 +65,6 @@
   "OBFormat.MJPG"
  ],
  "align_mode": "D2C_SW",
- "depth_scale_reported_m": 1.0,
  "depth_scale": 0.8446,
  "captured_frames": 10,
  "depth_stats": {
@@ -128,5 +127,6 @@
    "colour_us": 22480631768
   }
  ],
- "host_time": "2026-12-01T08:12:48.707213+00:00"
+ "host_time": "2026-12-01T08:12:48.707213+00:00",
+ "depth_scale_reported_mm": 1.0
 }
