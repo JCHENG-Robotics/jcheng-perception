@@ -1,0 +1,24 @@
+load extensions from /home/ckw/venvs/orbbec/lib/python3.12/site-packages/extensions
+[INFO] [1796118505.461959444] [jcheng_depth_target]: publishing /perception/cell_target at 2.0 Hz (domain 42, best effort depth 1)
+[INFO] [1796118505.463151003] [jcheng_depth_target]: stopping after 20 published frames
+[INFO] [1796118506.321048654] [jcheng_depth_target]: published #1 center=(0.4084,0.0287,0.0101) yaw=-88.36 source=seed dims=249.0x194.9 capture=2026-12-01T09:48:25.941085+00:00 processing=376 ms
+[INFO] [1796118506.735849645] [jcheng_depth_target]: published #2 center=(0.4076,0.0288,0.0101) yaw=-87.69 source=seed dims=248.7x195.7 capture=2026-12-01T09:48:26.440341+00:00 processing=294 ms
+[INFO] [1796118507.233690458] [jcheng_depth_target]: published #3 center=(0.4073,0.0289,0.0101) yaw=-88.35 source=seed dims=248.5x196.9 capture=2026-12-01T09:48:26.940221+00:00 processing=292 ms
+[INFO] [1796118507.732594102] [jcheng_depth_target]: published #4 center=(0.4075,0.0290,0.0101) yaw=-87.69 source=seed dims=248.4x195.3 capture=2026-12-01T09:48:27.440177+00:00 processing=291 ms
+[INFO] [1796118508.228170117] [jcheng_depth_target]: published #5 center=(0.4073,0.0289,0.0102) yaw=-88.22 source=seed dims=248.5x197.1 capture=2026-12-01T09:48:27.940146+00:00 processing=287 ms
+[INFO] [1796118508.735117249] [jcheng_depth_target]: published #6 center=(0.4073,0.0286,0.0101) yaw=-87.42 source=seed dims=248.1x195.8 capture=2026-12-01T09:48:28.440165+00:00 processing=294 ms
+[INFO] [1796118509.232125961] [jcheng_depth_target]: published #7 center=(0.4077,0.0288,0.0101) yaw=-87.30 source=seed dims=248.3x196.3 capture=2026-12-01T09:48:28.940250+00:00 processing=290 ms
+[INFO] [1796118509.729810301] [jcheng_depth_target]: published #8 center=(0.4075,0.0286,0.0101) yaw=-88.15 source=seed dims=247.8x196.0 capture=2026-12-01T09:48:29.440231+00:00 processing=288 ms
+[INFO] [1796118510.230813068] [jcheng_depth_target]: published #9 center=(0.4059,0.0283,0.0101) yaw=-87.51 source=seed dims=247.4x198.7 capture=2026-12-01T09:48:29.940263+00:00 processing=289 ms
+[INFO] [1796118510.730704701] [jcheng_depth_target]: published #10 center=(0.4070,0.0289,0.0101) yaw=-87.65 source=seed dims=248.4x195.9 capture=2026-12-01T09:48:30.440226+00:00 processing=289 ms
+[INFO] [1796118511.230682230] [jcheng_depth_target]: published #11 center=(0.4069,0.0285,0.0101) yaw=-87.24 source=seed dims=247.7x197.0 capture=2026-12-01T09:48:30.940154+00:00 processing=289 ms
+[INFO] [1796118511.733307656] [jcheng_depth_target]: published #12 center=(0.4073,0.0291,0.0101) yaw=-88.40 source=seed dims=248.1x196.9 capture=2026-12-01T09:48:31.440164+00:00 processing=292 ms
+[INFO] [1796118512.228929782] [jcheng_depth_target]: published #13 center=(0.4071,0.0289,0.0101) yaw=-88.18 source=seed dims=248.0x196.6 capture=2026-12-01T09:48:31.940176+00:00 processing=287 ms
+[INFO] [1796118512.756607855] [jcheng_depth_target]: published #14 center=(0.4071,0.0289,0.0101) yaw=-88.25 source=seed dims=248.0x197.2 capture=2026-12-01T09:48:32.440198+00:00 processing=315 ms
+[INFO] [1796118513.224017250] [jcheng_depth_target]: published #15 center=(0.4071,0.0285,0.0101) yaw=-88.15 source=seed dims=248.4x196.2 capture=2026-12-01T09:48:32.940379+00:00 processing=282 ms
+[INFO] [1796118513.728862625] [jcheng_depth_target]: published #16 center=(0.4072,0.0285,0.0101) yaw=-88.15 source=seed dims=248.0x196.1 capture=2026-12-01T09:48:33.440290+00:00 processing=287 ms
+[INFO] [1796118514.229964335] [jcheng_depth_target]: published #17 center=(0.4065,0.0284,0.0100) yaw=-87.64 source=seed dims=247.5x196.7 capture=2026-12-01T09:48:33.940163+00:00 processing=288 ms
+[INFO] [1796118514.728752377] [jcheng_depth_target]: published #18 center=(0.4071,0.0286,0.0101) yaw=-88.15 source=seed dims=248.2x196.9 capture=2026-12-01T09:48:34.440182+00:00 processing=287 ms
+[INFO] [1796118515.223549968] [jcheng_depth_target]: published #19 center=(0.4081,0.0291,0.0101) yaw=-88.42 source=seed dims=248.1x196.2 capture=2026-12-01T09:48:34.940243+00:00 processing=282 ms
+[INFO] [1796118515.726707524] [jcheng_depth_target]: published #20 center=(0.4078,0.0289,0.0101) yaw=-88.36 source=seed dims=248.0x195.2 capture=2026-12-01T09:48:35.440165+00:00 processing=285 ms
+[INFO] [1796118515.727575081] [jcheng_depth_target]: max frames reached; shutting down
