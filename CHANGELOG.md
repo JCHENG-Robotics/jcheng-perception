@@ -8,6 +8,19 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Known-rectangle tray detector (2026-12-01): ROS-free
+  `jcheng_perception_core.known_rectangle` refines an operator-supplied
+  128 x 86 mm tray pose from the two top-face edges that border the table,
+  intersects them and applies the known dimensions. The `scripts/box_target.py`
+  CLI undistorts a top-camera image (file or `/dev/video6`) and emits a JSON
+  compatible with `jcheng_system_core.transport.CellTarget`. The seed is part
+  of the contract: results that move more than 20 mm / 6 deg from the seed,
+  edges that are not straight, or low-contrast edges are rejected rather than
+  returned. On the 2026-12-01 recorded frame the detector reproduces the
+  measured pose at cell `(0.2099, 0.1288)` m, yaw 1.48 deg, worst edge RMS
+  0.99 mm and 0.285 px reprojection; the source evidence bounds the absolute
+  uncertainty to about +/-3 mm / +/-1.5 deg. Offline only; no live camera,
+  ROS node or arm motion. Evidence: `evidence/box_detector_20261201/`.
 - Planar cell-target solver (2026-11-30): new ROS-free
   `jcheng_perception_core.target_pose` and `scripts/cell_target.py` report an
   11x8 / 17 mm chessboard centre in the `cell` frame from the top camera,
