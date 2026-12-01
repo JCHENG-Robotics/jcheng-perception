@@ -8,6 +8,19 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Depth target ROS node (2026-12-01): `scripts/depth_target_node.py` is a
+  thin rclpy wrapper around `jcheng_perception_core.depth_target`. It owns
+  the Orin Gemini 335L (`D2C_SW`), measures at 1-5 Hz (default 2 Hz with a
+  2x depth downsample; the full-res label loop is ~1.1 s/frame) and
+  publishes the CLI payload as `std_msgs/String` JSON on
+  `/perception/cell_target` (domain 42, best effort depth 1). `stamp` is the
+  frame capture time; `processed_at` and `source.processing_ms` are
+  separate. Live on the Orin: 20 frames at 2.0 Hz, yaw std 0.40 deg on the
+  board, a full 1661-byte payload received over DDS. `deploy/orin/` carries
+  the run script and a manual systemd unit; the JSON transport is temporary
+  until a `CellTarget` message is contracted. No arm motion. Evidence:
+  `evidence/depth_target_node_20261201/`.
+
 - Depth top-face yaw refinement (2026-12-01): `detect_depth_target` now
   refines the min-area rectangle's yaw with a RANSAC line on the object's
   visible vertical side wall (`side_wall`), falling back to total-least-squares

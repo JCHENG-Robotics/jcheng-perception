@@ -1,0 +1,20 @@
+[Unit]
+Description=JCHENG top-camera depth target publisher (domain 42, read-only)
+Documentation=file:///home/ckw/jcheng-perception/deploy/orin/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ckw
+Environment=JCHENG_PERCEPTION_ROOT=/home/ckw/jcheng-perception
+Environment=ROS_DOMAIN_ID=42
+ExecStart=/home/ckw/jcheng-perception/deploy/orin/run_depth_target.sh
+Restart=on-failure
+RestartSec=2
+# The node owns the camera; it sends no motion and joins no vendor DDS domain.
+# Start manually: systemctl start jcheng-depth-target
+# Do not enable at boot while the capture script or another camera owner runs.
+
+[Install]
+WantedBy=multi-user.target

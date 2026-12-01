@@ -140,6 +140,20 @@ and sometimes a soft top, so the top-band rectangle is fitted to that band.
 `fill` and `boundary_rms_m` say how hollow it is (open rim: 0.22 / 1.4 mm;
 soft translucent lid: 0.85 / 18 mm; opaque top: 0.99 / 19 mm).
 
-No ROS node exists yet: the gap between the top-camera stream and a
-`CellTarget` publisher is unchanged. The two CLIs are the current
-measurement path; nothing here commands the arm.
+## ROS node
+
+`scripts/depth_target_node.py` wraps the core in a thin `rclpy` node. It owns
+the Orin Gemini 335L (`D2C_SW`) and publishes the CLI payload as
+`std_msgs/String` JSON on `/perception/cell_target` (domain 42, best effort
+depth 1) at 1-5 Hz. `stamp` is the frame **capture** time; `processed_at`
+and `source.processing_ms` are separate. The default 2x depth downsample
+keeps the node at 2 Hz (the full-res label loop is ~1.1 s/frame on the
+Orin); on the board the yaw stays within 0.5 deg of the full-res mean and the
+centre moves by ~2 mm. The JSON-string transport is temporary until a
+`CellTarget` message is contracted in `jcheng-interfaces`. Deployment:
+[`deploy/orin/`](../deploy/orin/README.md); live evidence:
+[`evidence/depth_target_node_20261201/`](../evidence/depth_target_node_20261201/README.md).
+The node sends no motion command and joins no vendor DDS domain.
+
+The two CLIs remain the measurement path for offline work; nothing here
+commands the arm.

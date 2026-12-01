@@ -1,0 +1,14 @@
+load extensions from /home/ckw/venvs/orbbec/lib/python3.12/site-packages/extensions
+[INFO] [1796118331.313283387] [jcheng_depth_target]: publishing /perception/cell_target at 2.0 Hz (domain 42, best effort depth 1)
+[INFO] [1796118331.313940443] [jcheng_depth_target]: stopping after 10 published frames
+[INFO] [1796118333.145531824] [jcheng_depth_target]: published #1 center=(0.4050,0.0282,0.0101) yaw=-87.24 source=seed dims=250.3x200.9 capture=2026-12-01T09:45:31.792859+00:00 processing=1350 ms
+[INFO] [1796118334.305796518] [jcheng_depth_target]: published #2 center=(0.4051,0.0284,0.0101) yaw=-87.83 source=seed dims=250.7x200.7 capture=2026-12-01T09:45:33.146517+00:00 processing=1157 ms
+[INFO] [1796118335.464355256] [jcheng_depth_target]: published #3 center=(0.4047,0.0285,0.0100) yaw=-87.32 source=seed dims=250.8x200.6 capture=2026-12-01T09:45:34.306507+00:00 processing=1156 ms
+[INFO] [1796118336.615729832] [jcheng_depth_target]: published #4 center=(0.4050,0.0283,0.0100) yaw=-88.11 source=seed dims=251.1x200.9 capture=2026-12-01T09:45:35.465329+00:00 processing=1149 ms
+[INFO] [1796118337.731135140] [jcheng_depth_target]: published #5 center=(0.4050,0.0284,0.0100) yaw=-87.81 source=seed dims=250.6x200.9 capture=2026-12-01T09:45:36.616664+00:00 processing=1113 ms
+[INFO] [1796118338.882846310] [jcheng_depth_target]: published #6 center=(0.4047,0.0284,0.0100) yaw=-87.36 source=seed dims=250.8x201.0 capture=2026-12-01T09:45:37.732100+00:00 processing=1149 ms
+[INFO] [1796118339.983156599] [jcheng_depth_target]: published #7 center=(0.4050,0.0284,0.0100) yaw=-87.71 source=seed dims=249.8x200.2 capture=2026-12-01T09:45:38.883796+00:00 processing=1098 ms
+[INFO] [1796118341.088358879] [jcheng_depth_target]: published #8 center=(0.4048,0.0285,0.0099) yaw=-87.54 source=seed dims=250.2x200.9 capture=2026-12-01T09:45:39.984094+00:00 processing=1103 ms
+[INFO] [1796118342.190002462] [jcheng_depth_target]: published #9 center=(0.4048,0.0285,0.0099) yaw=-87.70 source=seed dims=250.2x200.3 capture=2026-12-01T09:45:41.089318+00:00 processing=1099 ms
+[INFO] [1796118343.284492499] [jcheng_depth_target]: published #10 center=(0.4047,0.0285,0.0100) yaw=-87.82 source=seed dims=250.6x200.5 capture=2026-12-01T09:45:42.190892+00:00 processing=1092 ms
+[INFO] [1796118343.285458611] [jcheng_depth_target]: max frames reached; shutting down

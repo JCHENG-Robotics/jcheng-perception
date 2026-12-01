@@ -1,0 +1,101 @@
+{
+ "boundary_rms_mm": 44.762384675665956,
+ "center_m": [
+  0.408431546871369,
+  0.028736365525192174,
+  0.010105231412170767
+ ],
+ "depth_scale": 0.8446,
+ "depth_scale_source": "depth-config",
+ "dimensions_m": [
+  0.24895156539487917,
+  0.19485217194816823
+ ],
+ "edge_sides": 0,
+ "fill": 0.9292307692307692,
+ "frame_id": "depth_top_rectangle",
+ "height_m": 0.010105231412170767,
+ "height_spread_m": 0.004548908197003904,
+ "points": 6847,
+ "processed_at": "2026-12-01T09:48:26.319211+00:00",
+ "resolution": [
+  320,
+  240
+ ],
+ "source": {
+  "align_mode": "D2C_SW",
+  "capture_host_us": 1796118505941085,
+  "colour_profile": [
+   640,
+   480,
+   30,
+   "OBFormat.MJPG"
+  ],
+  "depth_profile": [
+   640,
+   480,
+   30,
+   "OBFormat.Y16"
+  ],
+  "device_timestamp_us": 28217625047,
+  "downsample": 2,
+  "firmware": "1.4.60",
+  "native_resolution": [
+   640,
+   480
+  ],
+  "node": "depth_target_node",
+  "processing_ms": 376.5,
+  "sdk": "2.7.6",
+  "serial": "CP2C8630023G"
+ },
+ "stamp": "2026-12-01T09:48:25.941085+00:00",
+ "table": {
+  "offset_mm": 3.5089679808788707,
+  "points": 28798,
+  "rms_mm": 1.0679661886306775,
+  "slope_x_mm_per_m": -9.406451846018738,
+  "slope_y_mm_per_m": -6.557853520575802,
+  "tilt_deg": 0.6569686447241696
+ },
+ "top_plane": {
+  "inliers": 6713,
+  "offset_mm": 12.94716991838313,
+  "points": 6847,
+  "rms_mm": 0.9761506126519105,
+  "slope_x_mm_per_m": -11.422323126971959,
+  "slope_y_mm_per_m": -8.757043728458276,
+  "tilt_deg": 0.8245949112852493
+ },
+ "top_points": 5840,
+ "transform": [
+  [
+   0.02858533450574768,
+   0.9995913558305687,
+   0.0,
+   0.408431546871369
+  ],
+  [
+   -0.9995913558305687,
+   0.02858533450574768,
+   0.0,
+   0.028736365525192174
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.010105231412170767
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "wall_rms_mm": 0.0,
+ "wall_span_mm": 0.0,
+ "yaw_deg": -88.3619578453132,
+ "yaw_source": "seed"
+}
