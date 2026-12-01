@@ -92,6 +92,10 @@ transforms:
       samples: 88
     note: >
       Top Gemini 335L serial CP2C8630023G via /dev/video6, 640x480 MJPG.
+      This calibration used the single-camera V4L2 path. On the current
+      two-Orbbec host the 335L colour can enumerate as a BA81 raw node
+      (/dev/video10) and cv2 returns a mosaic; live capture goes through the
+      Orbbec SDK by serial (scripts/depth_capture.py --serial CP2C8630023G).
       One flat 11x8 / 17 mm board centred on the arm/camera centreline; board
       A at cell y=-85 mm. PnP camera y=-3.7 mm; the bracket is directly in
       front of the arm with no lateral offset, so y is recorded as 0. Camera

@@ -63,9 +63,17 @@ the inner grid centre). Evidence:
 Device capture (Orin, SDK venv, no arm motion):
 
 ```bash
-~/venvs/orbbec/bin/python scripts/depth_capture.py --frames 10 \
-  --out ~/depth_captures/20261201 --depth-scale 0.8446
+~/venvs/orbbec/bin/python scripts/depth_capture.py --serial CP2C8630023G \
+  --frames 10 --out ~/depth_captures/20261201 --depth-scale 0.8446
 ```
+
+The capture opens the Gemini 335L by serial through the Orbbec SDK. Do not use
+a V4L2 `/dev/video*` node for the colour stream on the two-Orbbec host: the
+335L can enumerate as a BA81 raw node (`/dev/video10`) and `cv2.VideoCapture`
+returns a mosaic. The `--device` option in `box_target.py`/`cell_target.py`
+remains a single-camera bench path; the cell uses the SDK capture plus
+`--image`. See [SLOT_TARGET.md](SLOT_TARGET.md) for the seated-tray slot
+measurement that uses the same capture.
 
 Offline measurement (host, ROS-free core):
 

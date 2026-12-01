@@ -8,6 +8,22 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Place-slot measurement from a seated tray (2026-12-01): `scripts/slot_target.py`
+  fits the near black rim at 4.8 mm and the seated tray's long/far top-face
+  edges at 17 mm, then applies the known 128 x 86 mm pocket. The 2026-12-01
+  result is centre `(0.19908, 0.00044)` m, yaw `0.973 deg` (line RMS
+  0.53–0.84 mm), which is +6.9 / +14.1 mm from the old four-corner touch fit.
+  A fresh empty-fixture capture shows the black base had not moved at the
+  pixel level. The CLI is ROS-free, fail-closed (inliers, RMS, size and centre
+  gates) and emits the `slot_measurement.v1` payload consumed by
+  `jcheng-system`'s `grasp_mve.py --place-target`. Status: **Partially
+  verified** (one seated image, no repeatability). Evidence:
+  `evidence/slot_target_20261201/`; docs: `docs/SLOT_TARGET.md`. The capture
+  path is the Orbbec SDK by serial; the `box_target.py`/`cell_target.py`
+  help now warns that the two-Orbbec host can expose the 335L colour as a BA81
+  raw node (`/dev/video10`) and that the cell chain uses the SDK capture plus
+  `--image`.
+
 - Depth target ROS node (2026-12-01): `scripts/depth_target_node.py` is a
   thin rclpy wrapper around `jcheng_perception_core.depth_target`. It owns
   the Orin Gemini 335L (`D2C_SW`), measures at 1-5 Hz (default 2 Hz with a

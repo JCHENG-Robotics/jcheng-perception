@@ -12,6 +12,11 @@ Offline (no device):
 Live (camera only, no motion):
     python3 scripts/cell_target.py --device /dev/video6 --frames 20
 
+On the two-Orbbec host use the SDK capture instead: ``depth_capture.py
+--serial CP2C8630023G`` writes ``color.png``; pass it to ``--image``. The
+335L colour can enumerate as a BA81 raw V4L2 node (``/dev/video10``) and
+``cv2.VideoCapture`` then returns a mosaic.
+
 The board frame origin is the centre of the inner-corner grid on the board's
 top face (z=9 mm above the table when the board lies flat), with +z pointing
 up. The centre is what the transport client consumes; a chessboard's in-plane
@@ -177,7 +182,10 @@ def main(argv=None):
     parser.add_argument('--square-m', type=float, default=0.017)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--image', help='offline image file')
-    source.add_argument('--device', help='V4L2 device, e.g. /dev/video6')
+    source.add_argument(
+        '--device',
+        help='single-camera V4L2 device, e.g. /dev/video6; on the two-Orbbec '
+             'host capture with depth_capture.py --serial and use --image')
     parser.add_argument('--frames', type=int, default=15,
                         help='live frames to solve (default 15)')
     parser.add_argument('--json', action='store_true')
