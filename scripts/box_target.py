@@ -1,19 +1,30 @@
 #!/usr/bin/env python3
 """Measure the known 128 x 86 mm tray in the cell frame from the top camera.
 
-The tray pose is a local refinement around an operator-supplied seed, not a
-whole-scene search. The two top-face edges that border the table are fitted and
-intersected; the known rectangle then gives the top-face centre and yaw. The
-output JSON is compatible with ``jcheng_system_core.transport.CellTarget``
+Two modes:
+
+* **seeded** (``--expected X Y YAW_DEG``): local refinement around an operator
+  seed. The two top-face edges that border the table are fitted and
+  intersected; the known rectangle then gives the top-face centre and yaw.
+* **search** (no ``--expected``): whole-table coarse search. A bird's-eye view
+  of the cell plane is correlated with a bank of rotated filled tray
+  footprints, the bright candidates are validated, and the surviving
+  candidates are refined with the same known-rectangle edge fit. This is what
+  lets the chain grasp the tray wherever it was placed, not only at the
+  recorded pick pose.
+
+The output JSON is compatible with ``jcheng_system_core.transport.CellTarget``
 (``center_m``, ``transform``, ``stamp``) and adds the detection quality fields.
 
 Offline (no device):
     python3 scripts/box_target.py --image evidence/.../top_box_1201.png \
       --expected 0.2094 0.1288 1.48 --json
 
+Offline whole-table search (no seed):
+    python3 scripts/box_target.py --image evidence/.../top_live_1201.png --json
+
 Live (camera only, no arm motion):
-    python3 scripts/box_target.py --device /dev/video6 --frames 10 \
-      --expected 0.2094 0.1288 1.48 --json
+    python3 scripts/box_target.py --device /dev/video6 --frames 10 --json
 
 The seed is in cell metres and degrees; ``yaw`` is the tray long-axis yaw in
 the cell frame. The tray top is at ``--height`` (default 0.017 m). The camera
@@ -22,8 +33,10 @@ stamp is the processing time, not the camera capture time.
 """
 
 import argparse
+import dataclasses
 import datetime
 import json
+import math
 import os
 import sys
 
@@ -42,6 +55,7 @@ from jcheng_perception_core.cell_frame import (  # noqa: E402
 from jcheng_perception_core.known_rectangle import (  # noqa: E402
     RectangleError,
     detect_known_rectangle,
+    projection_homography,
 )
 
 DEFAULT_CONFIG = os.path.join(ROOT, 'config', 'cell_piper_x.yaml')
@@ -52,6 +66,32 @@ DEFAULT_FRAME = 'camera_color_optical_frame'
 DEFAULT_LENGTH_M = 0.128
 DEFAULT_WIDTH_M = 0.086
 DEFAULT_HEIGHT_M = 0.017
+
+# Cell-plane search window (x0, y0, x1, y1) in metres. It covers the reachable
+# table area in front of the arm; pass --search-region to widen or narrow it.
+DEFAULT_SEARCH_REGION = (0.05, -0.30, 0.40, 0.30)
+DEFAULT_SEARCH_SCALE_M = 0.001
+DEFAULT_YAW_STEP_DEG = 5.0
+DEFAULT_SEARCH_MAX_CANDIDATES = 8
+DEFAULT_SEARCH_MIN_CONTRAST = 2.0
+DEFAULT_SEARCH_MIN_SCORE = 0.2
+
+_SEARCH_MARGIN_M = 0.02
+_SEARCH_PEAKS_PER_YAW = 4
+_SEARCH_NMS_M = 0.012
+_SEARCH_CANDIDATE_NMS_M = 0.015
+_SEARCH_RING_M = 0.015
+_SEARCH_INSET_M = 0.004
+
+
+@dataclasses.dataclass(frozen=True)
+class SearchCandidate:
+    """A coarse tray candidate before the edge-fit refinement."""
+
+    score: float
+    center_m: tuple[float, float]
+    yaw_rad: float
+    contrast: float
 
 
 def _load_intrinsics(path):
@@ -102,14 +142,252 @@ def _camera_frames(args):
         capture.release()
 
 
-def _result_summary(results, seed, resolution):
+def _bev_grid(camera_matrix, transform, height_m, region, scale_m, shape):
+    """Map each bird's-eye-view pixel to the undistorted image.
+
+    Returns ``(map_x, map_y, valid, width, height)``. ``valid`` is True where
+    the mapped pixel is inside the source image; the cell-plane search must
+    not use camera background.
+    """
+    x0, y0, x1, y1 = (float(value) for value in region)
+    width = int(round((x1 - x0) / scale_m))
+    height = int(round((y1 - y0) / scale_m))
+    if width < 2 or height < 2:
+        raise RectangleError('search region is too small for the scale')
+    homography = projection_homography(camera_matrix, transform, height_m)
+    cell_from_bev = np.array([
+        [scale_m, 0.0, x0],
+        [0.0, scale_m, y0],
+        [0.0, 0.0, 1.0],
+    ])
+    image_from_bev = homography @ cell_from_bev
+    u, v = np.meshgrid(
+        np.arange(width, dtype=np.float64),
+        np.arange(height, dtype=np.float64))
+    homogeneous = np.stack([u, v, np.ones_like(u)], axis=-1)
+    mapped = homogeneous @ image_from_bev.T
+    depth = mapped[..., 2]
+    if np.any(np.abs(depth) < 1e-12):
+        raise RectangleError('search region crosses the camera plane')
+    map_x = mapped[..., 0] / depth
+    map_y = mapped[..., 1] / depth
+    source_height, source_width = shape[:2]
+    valid = (
+        np.isfinite(map_x) & np.isfinite(map_y)
+        & (map_x >= 0.0) & (map_x < source_width)
+        & (map_y >= 0.0) & (map_y < source_height))
+    return map_x, map_y, valid, width, height
+
+
+def _template_bank(length_m, width_m, scale_m, yaw_step_deg):
+    """Return ``[(yaw_rad, filled_template, half_length_px, half_width_px, pad)]``.
+
+    The template is the filled top-face footprint, not an outline: the tray is
+    a low-contrast bright patch and the interior brightness is a more stable
+    cue than the rim gradient.
+    """
+    import cv2
+
+    half_l = length_m / 2.0 / scale_m
+    half_w = width_m / 2.0 / scale_m
+    pad = 2 * int(round(max(half_l, half_w) + _SEARCH_MARGIN_M / scale_m)) + 1
+    center = pad // 2
+    step = math.radians(float(yaw_step_deg))
+    bank = []
+    yaw = 0.0
+    while yaw < math.pi:
+        template = np.zeros((pad, pad), dtype=np.float32)
+        cosine, sine = math.cos(yaw), math.sin(yaw)
+        rotation = np.array([[cosine, -sine], [sine, cosine]])
+        corners = np.array([
+            [-half_l, -half_w], [half_l, -half_w],
+            [half_l, half_w], [-half_l, half_w],
+        ])
+        pixels = (corners @ rotation.T + center).astype(np.int32)
+        cv2.fillPoly(template, [pixels], 1.0)
+        bank.append((yaw, template, half_l, half_w, pad))
+        yaw += step
+    if not bank:
+        raise RectangleError('yaw step must be positive')
+    return bank
+
+
+def _rectangle_mask(shape, center_xy, yaw_rad, half_l, half_w, inset_px):
+    """Return a boolean mask of one rotated rectangle in BEV pixels."""
+    import cv2
+
+    mask = np.zeros(shape, dtype=np.uint8)
+    cosine, sine = math.cos(yaw_rad), math.sin(yaw_rad)
+    rotation = np.array([[cosine, -sine], [sine, cosine]])
+    corners = np.array([
+        [-half_l + inset_px, -half_w + inset_px],
+        [half_l - inset_px, -half_w + inset_px],
+        [half_l - inset_px, half_w - inset_px],
+        [-half_l + inset_px, half_w - inset_px],
+    ])
+    pixels = (corners @ rotation.T + np.asarray(center_xy)).astype(np.int32)
+    cv2.fillPoly(mask, [pixels], 1)
+    return mask > 0
+
+
+def _search_candidates(
+    gray,
+    camera_matrix,
+    transform,
+    length_m,
+    width_m,
+    height_m,
+    *,
+    region,
+    scale_m,
+    yaw_step_deg,
+    min_score,
+    min_contrast,
+    max_candidates,
+):
+    """Find bright filled-tray candidates in the cell-plane BEV."""
+    import cv2
+
+    map_x, map_y, valid, width, height = _bev_grid(
+        camera_matrix, transform, height_m, region, scale_m, gray.shape)
+    bev = cv2.remap(
+        gray, map_x.astype(np.float32), map_y.astype(np.float32),
+        cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    bev = bev.astype(np.float32)
+    bev[~valid] = 0.0
+    blurred = cv2.GaussianBlur(bev, (5, 5), 1.2)
+
+    bank = _template_bank(length_m, width_m, scale_m, yaw_step_deg)
+    _, _, half_l, half_w, pad = bank[0]
+    footprint = cv2.erode(
+        valid.astype(np.uint8), np.ones((pad, pad), dtype=np.uint8),
+        anchor=(pad // 2, pad // 2)) > 0
+    suppress_px = max(3, int(round(_SEARCH_NMS_M / scale_m)))
+    peaks = []
+    for yaw, template, _, _, _ in bank:
+        correlation = cv2.matchTemplate(
+            blurred, template, cv2.TM_CCOEFF_NORMED)
+        for _ in range(_SEARCH_PEAKS_PER_YAW):
+            _, score, _, location = cv2.minMaxLoc(correlation)
+            if not math.isfinite(score) or score < min_score:
+                break
+            py, px = location[1], location[0]
+            if footprint[py + pad // 2, px + pad // 2]:
+                peaks.append((
+                    float(score), yaw,
+                    (px + pad // 2) * scale_m + float(region[0]),
+                    (py + pad // 2) * scale_m + float(region[1])))
+            correlation[
+                max(0, py - suppress_px):py + suppress_px + 1,
+                max(0, px - suppress_px):px + suppress_px + 1] = -1.0
+    peaks.sort(key=lambda value: value[0], reverse=True)
+
+    inset_px = max(1.0, _SEARCH_INSET_M / scale_m)
+    ring_px = max(3, int(round(_SEARCH_RING_M / scale_m)))
+    ring_kernel = np.ones((ring_px, ring_px), dtype=np.uint8)
+    candidates = []
+    for score, yaw, center_x, center_y in peaks:
+        if len(candidates) >= max_candidates:
+            break
+        center_px = (
+            (center_x - float(region[0])) / scale_m,
+            (center_y - float(region[1])) / scale_m)
+        if not (0 <= center_px[0] < width and 0 <= center_px[1] < height):
+            continue
+        mask = _rectangle_mask(
+            bev.shape, center_px, yaw, half_l, half_w, inset_px)
+        if int(mask.sum()) < 100:
+            continue
+        inside = float(bev[mask].mean())
+        ring = cv2.dilate(mask.astype(np.uint8), ring_kernel) > 0
+        ring &= ~mask
+        outside = float(bev[ring].mean()) if np.any(ring) else 0.0
+        contrast = inside - outside
+        if contrast < min_contrast:
+            continue
+        if any(
+            math.hypot(center_x - other.center_m[0],
+                       center_y - other.center_m[1]) < _SEARCH_CANDIDATE_NMS_M
+            for other in candidates):
+            continue
+        candidates.append(SearchCandidate(
+            score=score, center_m=(center_x, center_y), yaw_rad=yaw,
+            contrast=contrast))
+    if not candidates:
+        raise RectangleError(
+            'no bright known-rectangle candidate in the search region')
+    return candidates
+
+
+def search_known_rectangle(
+    gray,
+    camera_matrix,
+    transform,
+    length_m,
+    width_m,
+    height_m,
+    *,
+    region=DEFAULT_SEARCH_REGION,
+    scale_m=DEFAULT_SEARCH_SCALE_M,
+    yaw_step_deg=DEFAULT_YAW_STEP_DEG,
+    max_candidates=DEFAULT_SEARCH_MAX_CANDIDATES,
+    min_contrast=DEFAULT_SEARCH_MIN_CONTRAST,
+    min_score=DEFAULT_SEARCH_MIN_SCORE,
+    detect_kwargs=None,
+):
+    """Find and refine the tray without an operator seed.
+
+    Candidates are the filled-footprint correlation peaks, highest score
+    first. A low-contrast top face can bias the filled-template orientation,
+    so each candidate gets a small seed-yaw sweep before the edge fit gives
+    up. The first candidate that passes the known-rectangle gates wins.
+
+    Returns ``(RectangleTarget, SearchCandidate)``. The candidate is the
+    effective seed (centre and swept yaw) the edge fit used, so a caller can
+    report how far the refinement had to move. Raises
+    :class:`RectangleError` when no candidate passes the brightness filter and
+    the known-rectangle gates.
+    """
+    if scale_m <= 0.0:
+        raise RectangleError('search scale must be positive')
+    if yaw_step_deg <= 0.0 or yaw_step_deg > 90.0:
+        raise RectangleError('yaw step must be in (0, 90] degrees')
+    if max_candidates < 1:
+        raise RectangleError('max candidates must be positive')
+    candidates = _search_candidates(
+        gray, camera_matrix, transform, length_m, width_m, height_m,
+        region=region, scale_m=scale_m, yaw_step_deg=yaw_step_deg,
+        min_score=min_score, min_contrast=min_contrast,
+        max_candidates=max_candidates)
+    kwargs = dict(detect_kwargs or {})
+    kwargs.setdefault('max_shift_m', 0.035)
+    for candidate in candidates:
+        for offset_deg in (0.0, -10.0, 10.0, -20.0, 20.0, -30.0, 30.0):
+            seed_yaw = candidate.yaw_rad + math.radians(offset_deg)
+            try:
+                result = detect_known_rectangle(
+                    gray, camera_matrix, transform, candidate.center_m,
+                    seed_yaw, length_m, width_m, height_m, **kwargs)
+            except RectangleError:
+                continue
+            return result, SearchCandidate(
+                score=candidate.score, center_m=candidate.center_m,
+                yaw_rad=seed_yaw, contrast=candidate.contrast)
+    raise RectangleError(
+        'no candidate passed the known-rectangle gates')
+
+
+def _result_summary(measurements, resolution, mode):
+    """Build the JSON summary from ``(result, seed_xy, seed_yaw, score)``."""
+    results = [measurement[0] for measurement in measurements]
     centres = np.array([result.center_m for result in results])
     middle = np.median(centres, axis=0)
     spreads = np.linalg.norm(centres - middle, axis=1) * 1e3
-    best = min(
-        results,
-        key=lambda result: max(edge.max_m for edge in result.edges))
-    return {
+    best_index = min(
+        range(len(results)),
+        key=lambda index: max(edge.max_m for edge in results[index].edges))
+    best, seed_xy, seed_yaw, score = measurements[best_index]
+    payload = {
         'frame_id': 'known_rectangle',
         'center_m': best.center_m.tolist(),
         'transform': best.transform.tolist(),
@@ -123,13 +401,17 @@ def _result_summary(results, seed, resolution):
         'edge_rms_mm': float(max(edge.rms_m for edge in best.edges) * 1e3),
         'edge_max_mm': float(max(edge.max_m for edge in best.edges) * 1e3),
         'inliers': [edge.inliers for edge in best.edges],
-        'seed_m': [float(seed[0]), float(seed[1])],
-        'seed_yaw_deg': float(seed[2]),
+        'seed_m': [float(seed_xy[0]), float(seed_xy[1])],
+        'seed_yaw_deg': float(
+            ((math.degrees(seed_yaw) + 90.0) % 180.0) - 90.0),
         'seed_shift_mm': float(best.seed_shift_m * 1e3),
         'seed_yaw_shift_deg': float(np.degrees(best.seed_yaw_shift_rad)),
+        'mode': mode,
+        'search_score': None if score is None else float(score),
         'resolution': list(resolution),
         'stamp': datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
+    return payload
 
 
 def main(argv=None):
@@ -142,14 +424,33 @@ def main(argv=None):
     source.add_argument('--device', help='V4L2 device, e.g. /dev/video6')
     parser.add_argument('--frames', type=int, default=10,
                         help='live frames to measure (default 10)')
-    parser.add_argument('--expected', nargs=3, type=float, required=True,
+    parser.add_argument('--expected', nargs=3, type=float, default=None,
                         metavar=('X', 'Y', 'YAW_DEG'),
-                        help='operator seed in the cell frame')
+                        help='operator seed in the cell frame; omit for a '
+                             'whole-table search')
     parser.add_argument('--length', type=float, default=DEFAULT_LENGTH_M)
     parser.add_argument('--width', type=float, default=DEFAULT_WIDTH_M)
     parser.add_argument('--height', type=float, default=DEFAULT_HEIGHT_M)
     parser.add_argument('--search-px', type=int, default=16)
     parser.add_argument('--samples', type=int, default=64)
+    parser.add_argument(
+        '--search-region', nargs=4, type=float,
+        default=list(DEFAULT_SEARCH_REGION),
+        metavar=('X0', 'Y0', 'X1', 'Y1'),
+        help='cell-plane search window in metres (default %(default)s)')
+    parser.add_argument(
+        '--search-scale-mm', type=float,
+        default=DEFAULT_SEARCH_SCALE_M * 1e3,
+        help='BEV resolution in millimetres per pixel (default %(default)s)')
+    parser.add_argument('--yaw-step-deg', type=float,
+                        default=DEFAULT_YAW_STEP_DEG,
+                        help='coarse yaw step in degrees (default %(default)s)')
+    parser.add_argument('--search-max-candidates', type=int,
+                        default=DEFAULT_SEARCH_MAX_CANDIDATES)
+    parser.add_argument('--search-min-contrast', type=float,
+                        default=DEFAULT_SEARCH_MIN_CONTRAST)
+    parser.add_argument('--search-min-score', type=float,
+                        default=DEFAULT_SEARCH_MIN_SCORE)
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
 
@@ -159,15 +460,40 @@ def main(argv=None):
         parser.error('--length and --width must be positive')
     if args.height < 0:
         parser.error('--height must be non-negative')
+    search = args.expected is None
+    if search:
+        x0, y0, x1, y1 = args.search_region
+        if x1 <= x0 or y1 <= y0:
+            parser.error('--search-region must have X0 < X1 and Y0 < Y1')
+        if args.search_scale_mm <= 0:
+            parser.error('--search-scale-mm must be positive')
+        if not 0 < args.yaw_step_deg <= 90:
+            parser.error('--yaw-step-deg must be in (0, 90]')
+        if args.search_max_candidates < 1:
+            parser.error('--search-max-candidates must be positive')
+        if args.search_min_contrast < 0:
+            parser.error('--search-min-contrast must be non-negative')
+        if not 0 <= args.search_min_score <= 1:
+            parser.error('--search-min-score must be in [0, 1]')
 
     camera_matrix, distortion, resolution = _load_intrinsics(args.intrinsics)
     transform = _load_camera_transform(args.config, args.frame)
-    expected_yaw = np.radians(args.expected[2])
+    detect_kwargs = dict(search_px=args.search_px, samples=args.samples)
+    search_kwargs = dict(
+        region=tuple(args.search_region),
+        scale_m=args.search_scale_mm * 1e-3,
+        yaw_step_deg=args.yaw_step_deg,
+        max_candidates=args.search_max_candidates,
+        min_contrast=args.search_min_contrast,
+        min_score=args.search_min_score,
+        detect_kwargs=detect_kwargs,
+    )
 
     import cv2
 
     frames = _image_frames(args) if args.image else _camera_frames(args)
-    results = []
+    measurements = []
+    previous = None
     for frame in frames:
         if (frame.shape[1], frame.shape[0]) != resolution:
             print('frame is {}x{}, intrinsics are {}x{}'.format(
@@ -176,28 +502,49 @@ def main(argv=None):
         undistorted = cv2.undistort(frame, camera_matrix, distortion)
         gray = cv2.cvtColor(undistorted, cv2.COLOR_BGR2GRAY)
         try:
-            result = detect_known_rectangle(
-                gray,
-                camera_matrix,
-                transform,
-                (args.expected[0], args.expected[1]),
-                expected_yaw,
-                args.length,
-                args.width,
-                args.height,
-                search_px=args.search_px,
-                samples=args.samples,
-            )
+            if args.expected is not None:
+                seed_xy = (args.expected[0], args.expected[1])
+                seed_yaw = math.radians(args.expected[2])
+                result = detect_known_rectangle(
+                    gray, camera_matrix, transform, seed_xy, seed_yaw,
+                    args.length, args.width, args.height, **detect_kwargs)
+                score = None
+            elif previous is None:
+                result, candidate = search_known_rectangle(
+                    gray, camera_matrix, transform, args.length, args.width,
+                    args.height, **search_kwargs)
+                seed_xy = candidate.center_m
+                seed_yaw = candidate.yaw_rad
+                score = candidate.score
+            else:
+                try:
+                    seed_xy = (float(previous.center_m[0]),
+                               float(previous.center_m[1]))
+                    seed_yaw = float(previous.yaw_rad)
+                    result = detect_known_rectangle(
+                        gray, camera_matrix, transform, seed_xy, seed_yaw,
+                        args.length, args.width, args.height, **detect_kwargs)
+                    score = None
+                except RectangleError:
+                    result, candidate = search_known_rectangle(
+                        gray, camera_matrix, transform, args.length, args.width,
+                        args.height, **search_kwargs)
+                    seed_xy = candidate.center_m
+                    seed_yaw = candidate.yaw_rad
+                    score = candidate.score
         except RectangleError as error:
             print('skipping frame: {}'.format(error), file=sys.stderr)
             continue
-        results.append(result)
-    if not results:
+        measurements.append((result, seed_xy, seed_yaw, score))
+        previous = result
+    if not measurements:
         print('no frame produced a known-rectangle measurement',
               file=sys.stderr)
         return 1
 
-    summary = _result_summary(results, args.expected, resolution)
+    summary = _result_summary(
+        measurements, resolution, 'seeded' if args.expected is not None
+        else 'search')
     if args.json:
         print(json.dumps(summary, indent=2, sort_keys=True))
     else:
@@ -210,8 +557,15 @@ def main(argv=None):
         print('edge rms {:.2f} mm / max {:.2f} mm  reprojection {:.2f} px'.format(
             summary['edge_rms_mm'], summary['edge_max_mm'],
             summary['reprojection_rms_px']))
-        print('seed shift {:.2f} mm / {:.2f} deg'.format(
-            summary['seed_shift_mm'], summary['seed_yaw_shift_deg']))
+        print('seed shift {:.2f} mm / {:.2f} deg  mode {}'.format(
+            summary['seed_shift_mm'], summary['seed_yaw_shift_deg'],
+            summary['mode']))
+        if summary['search_score'] is not None:
+            print('search score {:.2f}  coarse seed ({:.4f}, {:.4f}) '
+                  '{:.2f} deg'.format(
+                      summary['search_score'],
+                      summary['seed_m'][0], summary['seed_m'][1],
+                      summary['seed_yaw_deg']))
     return 0
 
 
