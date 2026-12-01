@@ -39,7 +39,11 @@ target pose for the arm planner.
 > 2.0 Hz with 0.40 deg yaw std. The translucent reagent-tray top is not
 > measurable in the depth band (the SDK returns the internal compartment grid);
 > the colour known-rectangle path is used for that tray, and the depth payload
-> is rejected by the MVE size gate. No arm motion is added.
+> is rejected by the MVE size gate. A seated-tray place-slot measurement
+> (`slot_target.py`, `slot_measurement.v1`) records the pocket at
+> `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; the fixture was re-checked
+> empty ~45 min later and had not moved at the pixel level. This is one seated
+> image, partially verified. No arm motion is added.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
 > **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free

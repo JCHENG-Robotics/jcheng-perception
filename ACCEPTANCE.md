@@ -27,7 +27,7 @@
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (231 tests, 2026-12-01) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (236 tests, 2026-12-01) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |
@@ -41,6 +41,7 @@
 | Whole-table tray search | `scripts/box_target.py` without `--expected` | L5 (recorded + live frames) | pass — recovered the recorded pose, worst edge RMS 0.74 mm; a 2.40 mm table false positive was rejected | `evidence/box_detector_20261201_live/` |
 | Depth target ROS node | 2 Hz node, domain 42 | L5 (live on the Orin) | pass — 20 frames at 2.0 Hz, yaw std 0.40 deg, 1661-byte payload received over DDS | `evidence/depth_target_node_20261201/` |
 | Translucent tray depth | depth payload + MVE size gate | L5 (single tray) | **limitation** — the transparent top returns the internal compartment grid; the MVE size gate rejects it and the colour path is used | `docs/DEPTH_TARGET.md`; system `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
+| Seated-tray place slot | `scripts/slot_target.py` on the seated-tray capture | L5 (single seated image) | **partially verified** — slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; the empty fixture was unchanged at the pixel level ~45 min later | `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
 | ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
@@ -87,6 +88,7 @@
 | The side-wall yaw refinement reduces the box yaw spread | L5 (10 frames) | `evidence/depth_topface_20261201/` |
 | A seedless whole-table search recovers the tray pose | L5 (recorded + live frames) | `evidence/box_detector_20261201_live/` |
 | The depth node publishes a cell target on domain 42 at 2 Hz | L5 (live) | `evidence/depth_target_node_20261201/` |
+| The seated-tray place slot is measured from the top camera without the TCP | L5 (single seated image) | `evidence/slot_target_20261201/`; `docs/SLOT_TARGET.md` |
 | The advisor client turns only a `JUDGE` reply into a box and treats `SKIP`/`NO_MASK` as empty | L1 + L3 (smoke) | `tests/test_detectors.py`; `docs/ADVISOR.md` |
 | No detector runs on the Pi 5 and no motion command is published | L0 | static tests; `docs/FAILURE_MODES.md` |
 
@@ -130,6 +132,9 @@
   colour known-rectangle path is the only supported route for that object.
 - The depth node publishes a temporary JSON `std_msgs/String`, not a contracted
   `CellTarget` message.
+- The place-slot measurement is one seated image on one fixture; the empty-frame
+  recheck shows the fixture did not move, but it is not a repeatability or
+  accuracy series.
 - The repository does not consume the interface contract at runtime (current
   `jcheng-interfaces` v0.6.0); this is an explicit waiver recorded in the
   ecosystem acceptance, not an adoption.

@@ -42,6 +42,7 @@
 | Whole-table tray search (seedless) | Complete (2026-12-01): filled-footprint correlation over the rectified cell plane; worst edge RMS 0.74 mm; a 2.40 mm table false positive was rejected | `scripts/box_target.py`; `evidence/box_detector_20261201_live/` |
 | Depth target ROS node | Live on the Orin (2026-12-01): 2.0 Hz, 20 frames, 0.40 deg yaw std, 1661-byte payload on `/perception/cell_target` (domain 42) | `scripts/depth_target_node.py`; `evidence/depth_target_node_20261201/`; `deploy/orin/` |
 | Translucent reagent-tray depth | **Limitation** (2026-12-01): the tray top is transparent in the depth band and the SDK returns the internal compartment grid; the MVE size gate rejects the depth payload and uses the colour known-rectangle path | `docs/DEPTH_TARGET.md`; system `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
+| Seated-tray place-slot measurement | Partially verified (2026-12-01): slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; one seated image; the empty fixture was unchanged at the pixel level ~45 min later | `scripts/slot_target.py`; `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
 | Domain-42 uplink relay (camera copy) | Complete, local Jazzy only (2026-11-30) | `docs/RELAY.md`; 7 config + 3 two-context tests; real Pi/laptop topology Unverified |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
