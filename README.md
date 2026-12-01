@@ -359,6 +359,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - [Model iteration](docs/MODEL_ITERATION.md)
 - [Calibration](docs/CALIBRATION.md)
 - [Cell/world frame](docs/CELL_FRAME.md)
+- [Depth target (Gemini 335L)](docs/DEPTH_TARGET.md)
 - [Failure modes](docs/FAILURE_MODES.md)
 - [Hardware bring-up record](docs/HARDWARE_BRINGUP.md)
 - [Verification evidence](docs/EVIDENCE.md)

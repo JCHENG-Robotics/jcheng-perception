@@ -8,6 +8,23 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Depth target from the top Gemini 335L (2026-12-01): the ROS-free
+  `jcheng_perception_core.depth_target` back-projects a D2C-registered depth
+  frame, checks the table plane, clusters the objects that touch the table
+  and returns the top-face rectangle in the cell frame. `scripts/depth_capture.py`
+  captures the aligned stream on the Orin (pyorbbecsdk2 2.0.18 / Orbbec SDK
+  2.7.6, 640x480 Y16 + MJPG, `D2C_SW`) and `scripts/depth_target.py` runs the
+  measurement offline with a `CellTarget`-shaped JSON. The SDK's 1.0 mm unit
+  is ~18 % long against the registered cell geometry, so the depth source
+  profile pins a cell-consistent multiplier 0.8446 (10 frames: table mean
+  z 0.0 mm, plane RMS 0.9 mm, tilt 0.67 deg, scale std 9e-6). Synthetic
+  scenes recover an opaque 128 x 86 mm box to 0.4 mm / 0.01 deg / 0.6 mm
+  height. Live 10-frame repeatability on a translucent lidded box is 2.3 mm
+  p95 in x/y, 0.4 mm in height and 2 deg in yaw; the depth and colour
+  rectangles differ by 23 mm in y on that box, so no absolute-accuracy claim
+  is made. No arm motion. Evidence: `evidence/depth_target_20261201/`;
+  docs: `docs/DEPTH_TARGET.md`.
+
 - Whole-table tray search (2026-12-01): `scripts/box_target.py` can now run
   without an operator seed (`--expected` omitted). It rectifies the cell plane
   into a 1 mm/px bird's-eye view, correlates a bank of rotated **filled**
