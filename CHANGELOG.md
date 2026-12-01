@@ -8,6 +8,20 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Depth board check (2026-12-01): an 11 x 8 board with 17 mm squares (the
+  recorded calibration board, 9 mm thick) on the table lands at cell
+  `z = 9.1 mm` through the registered `cell -> camera` edge, and the aligned
+  depth measures it 9.01 mm thick after the 0.8446 multiplier — within
+  0.01 mm of the caliper value. The scale from the thickness (9.0 / 10.67) is
+  0.8435, 0.12 % from the table-plane value 0.8445, and the same ~1.19
+  measured/predicted plane ratio appears on the board and on the table. A
+  14 mm square-size hypothesis would float the flat board 89 mm above the
+  table and is rejected. On the opaque board the depth detector matches the
+  independent chessboard PnP to 0.3 mm in x, 0.5 deg in yaw and 1.1 mm in
+  height. The depth stream, not the cell chain, is the outlier; the
+  multiplier's root cause is still unknown. No arm motion. Evidence:
+  `evidence/depth_board_check_20261201/`.
+
 - Depth target from the top Gemini 335L (2026-12-01): the ROS-free
   `jcheng_perception_core.depth_target` back-projects a D2C-registered depth
   frame, checks the table plane, clusters the objects that touch the table

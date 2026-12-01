@@ -43,8 +43,19 @@ itself is stable to 1e-5.
 `depth_target.py --check-table` re-estimates the scale from any frame and
 prints the residual; `--auto-scale` uses the estimate. The factor is anchored
 to the cell chain (itself `Partially verified`), so it is a source
-calibration, not a claim about the sensor or the cell chain alone. An opaque,
-caliper-measured target is the next discriminating check.
+calibration, not a claim about the sensor or the cell chain alone.
+
+The 2026-12-01 board check discriminates it. An 11 x 8 board with 17 mm
+squares (the recorded calibration board, 9 mm thick) placed on the table
+lands at cell `z = 9.1 mm` through the registered edge, and the aligned depth
+measures the board 9.01 mm thick after the 0.8446 multiplier — within 0.01 mm
+of the caliper value. The scale from the thickness (9.0 / 10.67) is 0.8435,
+0.12 % from the table-plane value. A 14 mm square-size hypothesis would float
+the flat board 89 mm above the table and is rejected. On the opaque board the
+depth detector matches the independent chessboard PnP to 0.3 mm in x, 0.5 deg
+in yaw and 1.1 mm in height (the 9.2 mm y offset is the outer board edge vs
+the inner grid centre). Evidence:
+[`evidence/depth_board_check_20261201/`](../evidence/depth_board_check_20261201/README.md).
 
 ## Running
 
