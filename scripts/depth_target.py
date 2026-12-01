@@ -133,11 +133,18 @@ def _project(preview, camera, transform, center, yaw, length, width, height,
 
 
 def _summary(result, scale, scale_source, table_check, meta, args):
+    processed_at = datetime.datetime.now(
+        datetime.timezone.utc).isoformat()
+    capture_stamp = meta.get('host_time') or processed_at
     payload = {
         'frame_id': 'depth_top_rectangle',
         'center_m': [float(value) for value in result.center_m],
         'transform': result.transform.tolist(),
         'yaw_deg': float(result.yaw_deg),
+        'yaw_source': result.yaw_source,
+        'wall_span_mm': float(result.wall_span_m * 1e3),
+        'wall_rms_mm': float(result.wall_rms_m * 1e3),
+        'edge_sides': int(result.edge_sides),
         'dimensions_m': [float(result.length_m), float(result.width_m)],
         'height_m': float(result.height_m),
         'height_spread_m': float(result.top_spread_m),
@@ -157,8 +164,8 @@ def _summary(result, scale, scale_source, table_check, meta, args):
             'depth_profile': meta.get('depth_profile'),
             'colour_profile': meta.get('color_profile'),
         },
-        'stamp': datetime.datetime.now(
-            datetime.timezone.utc).isoformat(),
+        'stamp': capture_stamp,
+        'processed_at': processed_at,
     }
     if result.table is not None:
         payload['table'] = {
@@ -168,6 +175,16 @@ def _summary(result, scale, scale_source, table_check, meta, args):
             'tilt_deg': float(result.table.tilt_deg),
             'rms_mm': float(result.table.rms_m * 1e3),
             'points': int(result.table.points),
+        }
+    if result.top_plane is not None:
+        payload['top_plane'] = {
+            'offset_mm': float(result.top_plane.offset_mm),
+            'slope_x_mm_per_m': float(result.top_plane.slope_x * 1e3),
+            'slope_y_mm_per_m': float(result.top_plane.slope_y * 1e3),
+            'tilt_deg': float(result.top_plane.tilt_deg),
+            'rms_mm': float(result.top_plane.rms_mm),
+            'inliers': int(result.top_plane.inliers),
+            'points': int(result.top_plane.points),
         }
     if table_check is not None:
         estimate, fit = table_check

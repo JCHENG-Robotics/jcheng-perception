@@ -231,3 +231,41 @@ def test_cli_offline_payload(tmp_path):
     assert payload['table_check']['scale'] == pytest.approx(SCALE, abs=0.01)
     assert len(payload['transform']) == 4
     assert 'stamp' in payload
+
+
+def test_side_wall_refines_the_yaw():
+    raw = render((0.25, 0.10), 10.0, 0.128, 0.086, 0.017)
+    result = measure(raw)
+    assert result.yaw_source == 'side_wall'
+    assert abs(((result.yaw_deg - 10.0 + 90.0) % 180.0) - 90.0) < 0.3
+    assert result.wall_span_m > 0.05
+    assert result.wall_rms_m < 0.004
+    assert result.top_plane is not None
+    assert result.top_plane.tilt_deg < 0.5
+
+
+def test_noisy_side_wall_is_repeatable():
+    yaws = []
+    for seed in range(10):
+        raw = render((0.25, 0.10), 10.0, 0.128, 0.086, 0.017,
+                     noise_mm=1.5, seed=seed)
+        result = measure(raw)
+        assert result.yaw_source == 'side_wall'
+        yaws.append(result.yaw_deg)
+    assert np.std(yaws, ddof=1) < 0.5
+
+
+def test_open_rim_uses_the_top_edge():
+    raw = render((0.25, 0.10), 10.0, 0.128, 0.086, 0.017,
+                 open_top=True, noise_mm=1.5, seed=3)
+    result = measure(raw)
+    assert result.yaw_source == 'top_edge'
+    assert result.edge_sides >= 2
+    assert abs(((result.yaw_deg - 10.0 + 90.0) % 180.0) - 90.0) < 0.5
+
+
+def test_flat_object_keeps_the_seed_rectangle():
+    raw = render((0.25, 0.10), 10.0, 0.128, 0.086, 0.009)
+    result = measure(raw)
+    assert result.yaw_source == 'seed'
+    assert abs(((result.yaw_deg - 10.0 + 90.0) % 180.0) - 90.0) < 0.3
