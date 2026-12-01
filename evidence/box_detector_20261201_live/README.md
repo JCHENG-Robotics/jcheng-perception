@@ -1,12 +1,13 @@
 # Known-rectangle tray detector — live camera-only check, 2026-12-01
 
-> **Status: Partially verified (live camera, four placements, no arm motion).**
-> The live `/dev/video6` path (capture, undistort, plane homography, edge fit)
-> works on the Orin. The detector can run **with** an operator seed (local
-> refinement) or **without** one (whole-table search); the no-seed search
-> recovered the recorded pose and two different live placements on the same
-> day. This is **not** a metrology claim: the cell -> camera transform is
-> `Partially verified` and no independent reference was measured.
+> **Status: Partially verified (live camera, five frames across four
+> placements, no arm motion).** The live `/dev/video6` path (capture,
+> undistort, plane homography, edge fit) works on the Orin. The detector can
+> run **with** an operator seed (local refinement) or **without** one
+> (whole-table search); the no-seed search recovered the recorded pose and
+> three live placements on the same day. This is **not** a metrology claim:
+> the cell -> camera transform is `Partially verified` and no independent
+> reference was measured.
 
 ## Input
 
@@ -84,6 +85,15 @@ at every placement:
 | `top_live_1201.png` (14:44) | `(0.2492, 0.2142)`, −4.4 deg | `(0.24856, 0.21460)`, −5.00 deg | ~0 (seed-lock) | 0.663 |
 | `top_live_moved_1201.png` (15:06) | `(0.2035, 0.1020)`, ~−0.5 deg | `(0.20386, 0.10194)`, −1.18 deg | 0.686 mm | 0.501 |
 | `top_live_search_1201.png` (15:12, Orin) | `(0.2036, 0.1017)`, ~−1.0 deg | `(0.203574, 0.101732)`, −1.035 deg | 0.501 mm | 0.465 |
+| `top_live_final_1201.png` (15:2x, Orin) | `(0.2036, 0.1017)`, ~−1.0 deg | `(0.204426, 0.101846)`, −1.028 deg | 0.546 mm | 0.482 |
+
+The 15:2x check first returned a false fit at `(0.2088, −0.2161)` m, yaw
+`89.9 deg`, worst edge RMS `2.40 mm` — a crisp table/reflection rectangle that
+outranked the tray candidate on the first-success rule. The search now
+evaluates every candidate, prefers the highest filled-footprint score, and
+applies a search-level **1.5 mm worst-edge-RMS gate and a 30-inlier minimum**;
+the false fit is rejected and the tray is returned at 0.55 mm. The 15:12
+paired target is unchanged (`(0.203574, 0.101732)`, inliers 53/52).
 
 The 15:12 Orin run (`box_target_search_1201.json`) is the paired target for
 the pick/place dry-run: centre `(0.203574, 0.101732)` m, yaw `−1.035 deg`,
@@ -116,6 +126,10 @@ Use a deliberately offset seed or an independent reference for a real check.
 - The search assumes the 128 x 86 mm tray top face at 0.017 m. A different
   object, height or a partially occluded top face is out of scope. A coarse
   yaw bias larger than 30 deg would defeat the seed sweep.
+- The search is stricter than the core detector: worst edge RMS must be at
+  most 1.5 mm and each edge needs at least 30 inliers. A weak or partial fit
+  is rejected rather than returned; this is what removes the 15:2x table false
+  positive. A genuine tray under very low contrast can be rejected too.
 - Default search window is cell `x 0.05..0.40`, `y -0.30..0.30` m. Widen it
   with `--search-region`; the arm reach and the MVE workspace remain the hard
   bound, not the detector.
@@ -133,6 +147,7 @@ Use a deliberately offset seed or an independent reference for a real check.
 | `top_live_1201.png` | Live frame, 14:44 CST, tray at `(0.2492, 0.2142)` |
 | `top_live_moved_1201.png` | Live frame, 15:06 CST, tray at `(0.2035, 0.1020)` |
 | `top_live_search_1201.png` | Live frame, 15:12 CST, the paired search input |
+| `top_live_final_1201.png` | Live frame, 15:2x CST, the false-positive regression case |
 | `box_target_recorded_seed.log` | Recorded-seed run: all 10 frames rejected |
 | `box_target_live_offset.json` | Seeded offset result at the 14:44 placement |
 | `box_target_live_actual.json` | Measured-pose seed run; seed-lock example |
