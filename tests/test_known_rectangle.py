@@ -41,6 +41,9 @@ LIVE_IMAGE = (
 MOVED_LIVE_IMAGE = (
     REPO_ROOT / 'evidence' / 'box_detector_20261201_live'
     / 'top_live_moved_1201.png')
+FINAL_LIVE_IMAGE = (
+    REPO_ROOT / 'evidence' / 'box_detector_20261201_live'
+    / 'top_live_final_1201.png')
 LENGTH_M = 0.128
 WIDTH_M = 0.086
 HEIGHT_M = 0.017
@@ -288,6 +291,17 @@ def test_search_recovers_the_moved_live_frame():
     assert candidate.score > 0.4
     assert np.linalg.norm(result.center_m[:2] - expected_center) <= 0.005
     assert abs(_angle_difference(result.yaw_deg, -1.2)) <= 3.0
+
+
+def test_search_recovers_the_final_live_frame():
+    if not FINAL_LIVE_IMAGE.exists():
+        pytest.skip('final live frame not present')
+    result, candidate = _search(FINAL_LIVE_IMAGE)
+    expected_center = np.array([0.2044, 0.1018])
+    assert candidate.score > 0.4
+    assert np.linalg.norm(result.center_m[:2] - expected_center) <= 0.005
+    assert abs(_angle_difference(result.yaw_deg, -1.0)) <= 3.0
+    assert max(edge.rms_m for edge in result.edges) <= 0.0015
 
 
 def test_search_recovers_an_off_center_synthetic():
