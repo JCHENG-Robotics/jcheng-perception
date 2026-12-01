@@ -8,8 +8,9 @@ depth-scale calibration and the two CLIs. The measured evidence is in
 [`evidence/depth_target_20261201/`](../evidence/depth_target_20261201/README.md).
 
 Status: **Partially verified** (live stream, no arm motion). The synthetic
-geometry recovers sub-mm; the live translucent box carries ~2 mm centre
-repeatability and ~2 deg yaw noise. It is not a metrology claim.
+geometry recovers sub-mm; the live translucent box now carries ~0.6 mm centre
+repeatability and **0.24 deg yaw noise** (side-wall refinement, 10 frames;
+the min-area rectangle alone was 2.08 deg). It is not a metrology claim.
 
 ## Source profile
 
@@ -89,13 +90,55 @@ pixels, back-projects, transforms to the cell frame and splits by height.
 Points within `z_min..z_max` are clustered with a small dilation; a cluster
 must touch the table (`p5 z <= 30 mm`) so a hanging gripper is rejected. The
 top band (within 10 mm of the cluster's p95 height) is density-filtered and
-fitted with a minimum-area rectangle (convex hull + rotating calipers).
+fitted with a minimum-area rectangle (convex hull + rotating calipers). The
+yaw is then refined before the final pose is written.
 
-Translucent objects are the documented hard case: the depth sees the rim and
-sometimes a soft top, so the rectangle is fitted to that band. `fill` and
-`boundary_rms_m` say how hollow it is (open rim: 0.22 / 1.4 mm; soft
-translucent lid: 0.85 / 18 mm; opaque top: 0.99 / 19 mm). The yaw is the
-noisiest field on a near-square translucent footprint.
+## Yaw refinement
+
+The min-area rectangle's yaw on the translucent lidded box swung 2.08 deg
+over 10 frames (range 6.4 deg): the top band sees a soft, rounded lid, and
+the extreme outline points move frame to frame. `detect_depth_target` now
+takes three yaw estimates in order and records which one it used in
+`yaw_source`:
+
+1. **`side_wall` (preferred).** In the band below the top face
+   (`max(z_min, 0.12 h) .. min(0.55 h, h - 6 mm)`) a vertical wall projects
+   to a long straight line in the cell XY plane. RANSAC picks the line with
+   the most inliers, a MAD pass removes corner contamination, and the line
+   must span at least half the seed length, contain 30 % of the band and
+   stay within 15 deg of the seed yaw. A flat object has no such band and
+   skips this step.
+2. **`top_edge`.** Otherwise a raised top is fitted with one TLS line per
+   long side (all four sides when the footprint is near-square), combined
+   with a 4-theta circular mean; at least two sides must contribute.
+3. **`seed`.** The min-area rectangle remains the fallback, e.g. for the
+   9 mm board where neither a wall band nor a raised top exists.
+
+The centre and extents are then re-measured from symmetric 0.2 % quantiles
+along the refined axes, which removes the extreme-point jitter. The top band
+also gets a RANSAC plane fit (`top_plane` in the payload: tilt, RMS, inliers)
+as a flatness diagnostic.
+
+| 10 frames, translucent lidded box (114 x 75 x 37 mm) | Before | After |
+|---|---|---|
+| Yaw std / range (sample std, n=10) | 2.08 / 6.38 deg | **0.24 / 0.61 deg** |
+| Yaw mean | 12.79 deg | 10.27 deg |
+| Centre std x / y / z | 0.73 / 1.30 / 0.42 mm | 0.59 / 0.66 / 0.44 mm |
+| Measured top face | 114 x 75 mm | 109 x 73 mm |
+
+The refined yaw lands 0.2 deg from the colour known-rectangle yaw (10.1 deg)
+on the same frame; the seed mean differed by 2.7 deg (1.5 deg on the single
+frame the colour detector measured). On the opaque 251 x 201 mm board the
+wall gate does not fire and the seed keeps 0.41 deg over 10 frames. The
+top-face size shrinks by a few millimetres because the 0.2 % quantiles
+measure the visible lid, which is inset from the outer rim; the transport
+use is centre + yaw. Evidence:
+[`evidence/depth_topface_20261201/`](../evidence/depth_topface_20261201/README.md).
+
+Translucent objects remain the documented hard case: the depth sees the rim
+and sometimes a soft top, so the top-band rectangle is fitted to that band.
+`fill` and `boundary_rms_m` say how hollow it is (open rim: 0.22 / 1.4 mm;
+soft translucent lid: 0.85 / 18 mm; opaque top: 0.99 / 19 mm).
 
 No ROS node exists yet: the gap between the top-camera stream and a
 `CellTarget` publisher is unchanged. The two CLIs are the current

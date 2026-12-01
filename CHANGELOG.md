@@ -8,6 +8,21 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Depth top-face yaw refinement (2026-12-01): `detect_depth_target` now
+  refines the min-area rectangle's yaw with a RANSAC line on the object's
+  visible vertical side wall (`side_wall`), falling back to total-least-squares
+  lines on the top-band outline (`top_edge`) and then to the seed rectangle
+  (`seed`). The centre/extents are re-measured from symmetric 0.2 % quantiles
+  along the refined axes, and the top band carries a RANSAC plane-fit
+  diagnostic (`top_plane`). On the translucent lidded box the 10-frame yaw
+  std drops from 2.08 deg (range 6.4 deg) to **0.24 deg** (range 0.61 deg),
+  with the mean at 10.27 deg, 0.2 deg from the colour known-rectangle yaw;
+  centre repeatability is 0.59 / 0.66 mm in x/y. The opaque board keeps the
+  seed path (0.41 deg). The CLI payload adds `yaw_source`, `wall_span_mm`,
+  `wall_rms_mm`, `edge_sides`, `top_plane`, and reports `stamp` from the
+  capture meta with a separate `processed_at`. No arm motion. Evidence:
+  `evidence/depth_topface_20261201/`; docs: `docs/DEPTH_TARGET.md`.
+
 - Depth board check (2026-12-01): an 11 x 8 board with 17 mm squares (the
   recorded calibration board, 9 mm thick) on the table lands at cell
   `z = 9.1 mm` through the registered `cell -> camera` edge, and the aligned
