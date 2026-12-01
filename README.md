@@ -10,7 +10,7 @@ with the **capture timestamp**, the Pi 5 matches depth and TF by that timestamp,
 weights the two views by distance-dependent variance, and publishes one fused
 target pose for the arm planner.
 
-> Status: **Experimental** — v0.1.0 as of 2026-11-30: code, offline simulation,
+> Status: **Experimental** — v0.1.0 as of 2026-12-01: code, offline simulation,
 > single-host synthetic, Pi 5 ARM64 synthetic, the wrist real-camera data path,
 > bus-measured wrist TF, the single static-pose table-plane check, the
 > cross-machine YOLO detection path, the ADR 0004 aligned external camera, the
@@ -28,6 +28,18 @@ target pose for the arm planner.
 > top-camera measurement. The domain-42 uplink relay passes local two-context
 > tests; the real Pi/laptop topology and a systemd unit are **not deployed**.
 > None of these adds a motion command.
+> **Fixed-cell depth (2026-12-01):** the top Gemini 335L depth stream now feeds
+> a ROS-free `depth_target` core and a 2 Hz `/perception/cell_target` ROS node on
+> domain 42. The SDK depth unit is scaled by the cell-consistent 0.8446
+> multiplier; a 17 mm board check lands within 0.3 mm / 0.5 deg / 1.1 mm of the
+> chessboard PnP, and a translucent lidded box has 2.3 mm p95 x/y, 0.4 mm
+> height and 2 deg yaw repeatability over 10 frames. Side-wall RANSAC reduces
+> the box yaw std to 0.24 deg. The whole-table tray search runs without an
+> operator seed (worst edge RMS 0.74 mm) and the live node ran 20 frames at
+> 2.0 Hz with 0.40 deg yaw std. The translucent reagent-tray top is not
+> measurable in the depth band (the SDK returns the internal compartment grid);
+> the colour known-rectangle path is used for that tray, and the depth payload
+> is rejected by the MVE size gate. No arm motion is added.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
 > **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free
