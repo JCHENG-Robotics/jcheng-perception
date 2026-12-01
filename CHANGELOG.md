@@ -8,6 +8,19 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Whole-table tray search (2026-12-01): `scripts/box_target.py` can now run
+  without an operator seed (`--expected` omitted). It rectifies the cell plane
+  into a 1 mm/px bird's-eye view, correlates a bank of rotated **filled**
+  128 x 86 mm tray footprints, filters bright candidates, sweeps the seed yaw
+  by +-10/20/30 deg and refines each survivor with the known-rectangle edge
+  fit. On the 2026-12-01 frames it recovered the recorded pose
+  `(0.20741, 0.12857)` m, yaw 0.67 deg, worst edge RMS 0.74 mm; the 14:44 live
+  placement `(0.24856, 0.21460)` m, yaw -5.00 deg; and a moved 15:12 placement
+  `(0.203574, 0.101732)` m, yaw -1.035 deg, edge RMS 0.50 mm, in 2.18 s. The
+  seeded mode is unchanged. This lets the pick/place chain target the tray
+  wherever it was placed; the MVE target parser is unchanged and the system
+  dry-run planned the seven segments from the moved target. No arm motion.
+  Evidence: `evidence/box_detector_20261201_live/`.
 - Known-rectangle tray detector (2026-12-01): ROS-free
   `jcheng_perception_core.known_rectangle` refines an operator-supplied
   128 x 86 mm tray pose from the two top-face edges that border the table,
@@ -19,8 +32,10 @@ their original narrative order.
   returned. On the 2026-12-01 recorded frame the detector reproduces the
   measured pose at cell `(0.2099, 0.1288)` m, yaw 1.48 deg, worst edge RMS
   0.99 mm and 0.285 px reprojection; the source evidence bounds the absolute
-  uncertainty to about +/-3 mm / +/-1.5 deg. Offline only; no live camera,
-  ROS node or arm motion. Evidence: `evidence/box_detector_20261201/`.
+  uncertainty to about +/-3 mm / +/-1.5 deg. The original bundle used no live
+  camera; the later live-camera checks are in
+  `evidence/box_detector_20261201_live/` (camera only, no arm motion).
+  Evidence: `evidence/box_detector_20261201/`.
 - Planar cell-target solver (2026-11-30): new ROS-free
   `jcheng_perception_core.target_pose` and `scripts/cell_target.py` report an
   11x8 / 17 mm chessboard centre in the `cell` frame from the top camera,

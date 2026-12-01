@@ -27,10 +27,20 @@ from jcheng_perception_core.known_rectangle import (
     rectangle_rotation,
 )
 
+SCRIPTS = REPO_ROOT / 'scripts'
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+import box_target  # noqa: E402
+
 EVIDENCE = REPO_ROOT / 'evidence' / 'box_pose_20261201'
 CALIBRATION = REPO_ROOT / 'evidence' / 'calibration_20261130_cell_frame'
 CONFIG = REPO_ROOT / 'config' / 'cell_piper_x.yaml'
 IMAGE = EVIDENCE / 'top_box_1201.png'
+LIVE_IMAGE = (
+    REPO_ROOT / 'evidence' / 'box_detector_20261201_live' / 'top_live_1201.png')
+MOVED_LIVE_IMAGE = (
+    REPO_ROOT / 'evidence' / 'box_detector_20261201_live'
+    / 'top_live_moved_1201.png')
 LENGTH_M = 0.128
 WIDTH_M = 0.086
 HEIGHT_M = 0.017
@@ -232,3 +242,92 @@ def test_committed_evidence_matches_the_detector():
         np.array(fresh['center_m'][:2]) - np.array(payload['center_m'][:2])
     ) <= 0.001
     assert abs(fresh['yaw_deg'] - payload['yaw_deg']) <= 0.2
+
+
+def _gray(path):
+    cv2 = pytest.importorskip('cv2')
+    image = cv2.imread(str(path))
+    assert image is not None
+    return cv2.cvtColor(
+        cv2.undistort(image, CAMERA_MATRIX, DISTORTION), cv2.COLOR_BGR2GRAY)
+
+
+def _search(path):
+    return box_target.search_known_rectangle(
+        _gray(path), CAMERA_MATRIX, CELL_FROM_CAMERA,
+        LENGTH_M, WIDTH_M, HEIGHT_M)
+
+
+def _angle_difference(first, second):
+    return (first - second + 180.0) % 360.0 - 180.0
+
+
+def test_search_recovers_the_recorded_frame():
+    result, candidate = _search(IMAGE)
+    assert candidate.score > 0.15
+    assert np.linalg.norm(result.center_m[:2] - EXPECTED_CENTER[:2]) <= 0.005
+    assert abs(_angle_difference(result.yaw_deg, EXPECTED_YAW_DEG)) <= 3.0
+    assert max(edge.rms_m for edge in result.edges) <= 0.003
+
+
+def test_search_recovers_the_live_frame():
+    if not LIVE_IMAGE.exists():
+        pytest.skip('live top-camera frame not present')
+    result, candidate = _search(LIVE_IMAGE)
+    expected_center = np.array([0.2492, 0.2142])
+    assert candidate.score > 0.15
+    assert np.linalg.norm(result.center_m[:2] - expected_center) <= 0.005
+    assert abs(_angle_difference(result.yaw_deg, -4.4)) <= 3.0
+
+
+def test_search_recovers_the_moved_live_frame():
+    if not MOVED_LIVE_IMAGE.exists():
+        pytest.skip('moved-tray live frame not present')
+    result, candidate = _search(MOVED_LIVE_IMAGE)
+    expected_center = np.array([0.2039, 0.1019])
+    assert candidate.score > 0.4
+    assert np.linalg.norm(result.center_m[:2] - expected_center) <= 0.005
+    assert abs(_angle_difference(result.yaw_deg, -1.2)) <= 3.0
+
+
+def test_search_recovers_an_off_center_synthetic():
+    pytest.importorskip('cv2')
+    true_center = np.array([0.235, 0.060])
+    true_yaw = math.radians(32.0)
+    image = _render(true_center, true_yaw)
+    result, candidate = box_target.search_known_rectangle(
+        image, CAMERA_MATRIX, CELL_FROM_CAMERA,
+        LENGTH_M, WIDTH_M, HEIGHT_M)
+    assert candidate.score > 0.15
+    assert np.linalg.norm(result.center_m[:2] - true_center) <= 0.005
+    assert abs(_angle_difference(result.yaw_deg, 32.0)) <= 3.0
+
+
+def test_search_rejects_a_blank_image():
+    pytest.importorskip('cv2')
+    image = np.full((480, 640), 80, dtype=np.uint8)
+    with pytest.raises(RectangleError):
+        box_target.search_known_rectangle(
+            image, CAMERA_MATRIX, CELL_FROM_CAMERA,
+            LENGTH_M, WIDTH_M, HEIGHT_M)
+
+
+def test_search_cli_without_a_seed():
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / 'scripts' / 'box_target.py'),
+            '--image', str(IMAGE),
+            '--json',
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    assert payload['mode'] == 'search'
+    assert payload['search_score'] is not None
+    assert payload['center_m'][:2] == pytest.approx(
+        EXPECTED_CENTER[:2], abs=0.005)
+    assert payload['yaw_deg'] == pytest.approx(EXPECTED_YAW_DEG, abs=3.0)

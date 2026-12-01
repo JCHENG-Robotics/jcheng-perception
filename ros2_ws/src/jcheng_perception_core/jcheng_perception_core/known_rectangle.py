@@ -6,10 +6,12 @@ the two top-face edges that border the table, intersects them, and applies the
 known length and width to recover the top-face centre and yaw in the cell
 frame.
 
-The seed is part of the contract: this is a local refinement around a manual
-grasp/place calibration, not a whole-scene object search. A result whose
-centre or yaw moves further than the configured bounds is rejected rather
-than returned.
+The seed is part of the contract: this is a local refinement around an
+approximate pose, not a whole-scene object search. A result whose centre or
+yaw moves further than the configured bounds is rejected rather than returned.
+The operator CLI (`scripts/box_target.py`) adds an optional whole-table coarse
+search that calls this function once per candidate; the seed contract applies
+to each candidate and the final result still passes these gates.
 
 Geometry: the rectangle frame origin is the top-face centre; +x runs along the
 length (128 mm), +y along the width (86 mm), +z is the table normal. The two
