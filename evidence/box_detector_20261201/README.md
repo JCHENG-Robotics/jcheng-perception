@@ -60,6 +60,17 @@ the committed code, not an independent accuracy estimate. The test suite also
 runs a 3 mm x-seed offset and requires the result to stay within 4 mm of the
 recorded pose.
 
+## Timing (offline, this host)
+
+- Core `detect_known_rectangle` on the undistorted 640 x 480 frame: median
+  **16.3 ms**, p95 **19.3 ms**, max **20.5 ms** over 50 runs (Python 3.12,
+  OpenCV 4.6, dev laptop).
+- CLI end to end (Python/OpenCV startup, image load, undistort, detection,
+  JSON): **0.38-0.49 s** over five runs.
+
+These are dev-host numbers, not Orin or ROS-node numbers. The detector is a
+one-shot CLI today; it has no capture-to-actuation budget or continuous loop.
+
 ## Tests
 
 ```bash
