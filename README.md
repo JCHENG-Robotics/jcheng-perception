@@ -149,9 +149,10 @@ jcheng-perception/
 │   ├── ore_scene.py              # offline ore S1 CLI
 │   ├── cell_frame.py             # cell frame validator/composer/fit-touch
 │   ├── cell_target.py            # planar target in the cell frame (top camera)
+│   ├── slot_target.py            # place slot from a seated tray
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 197 ROS-free tests
+├── tests/                        # 236 ROS-free tests
 └── capability.yaml
 ```
 
@@ -360,6 +361,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - [Calibration](docs/CALIBRATION.md)
 - [Cell/world frame](docs/CELL_FRAME.md)
 - [Depth target (Gemini 335L)](docs/DEPTH_TARGET.md)
+- [Place slot from a seated tray](docs/SLOT_TARGET.md)
 - [Failure modes](docs/FAILURE_MODES.md)
 - [Hardware bring-up record](docs/HARDWARE_BRINGUP.md)
 - [Verification evidence](docs/EVIDENCE.md)

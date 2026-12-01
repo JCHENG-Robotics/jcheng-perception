@@ -23,8 +23,13 @@ Offline (no device):
 Offline whole-table search (no seed):
     python3 scripts/box_target.py --image evidence/.../top_live_1201.png --json
 
-Live (camera only, no arm motion):
+Live on a single-camera bench (V4L2):
     python3 scripts/box_target.py --device /dev/video6 --frames 10 --json
+
+On the two-Orbbec cell host do not use ``--device``: the 335L colour can
+enumerate as a BA81 raw node (``/dev/video10``) and ``cv2`` returns a mosaic.
+Capture with ``scripts/depth_capture.py --serial CP2C8630023G`` and pass the
+saved ``color.png`` to ``--image``.
 
 The seed is in cell metres and degrees; ``yaw`` is the tray long-axis yaw in
 the cell frame. The tray top is at ``--height`` (default 0.017 m). The camera
@@ -443,7 +448,10 @@ def main(argv=None):
     parser.add_argument('--frame', default=DEFAULT_FRAME)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--image', help='offline image file')
-    source.add_argument('--device', help='V4L2 device, e.g. /dev/video6')
+    source.add_argument(
+        '--device',
+        help='single-camera V4L2 device, e.g. /dev/video6; on the two-Orbbec '
+             'host capture with depth_capture.py --serial and use --image')
     parser.add_argument('--frames', type=int, default=10,
                         help='live frames to measure (default 10)')
     parser.add_argument('--expected', nargs=3, type=float, default=None,
