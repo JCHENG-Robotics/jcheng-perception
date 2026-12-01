@@ -168,12 +168,14 @@ box with the registered cell transform and the top-camera intrinsics:
   clean top face. The rectangle is fitted to the top band; the yaw and the
   footprint carry ~2 mm / ~2 deg of live noise on this box. An opaque target
   is easier for both the depth and the colour paths.
-- **The 0.8446 scale is anchored to the cell chain.** The cell chain is
-  `Partially verified`, and the SDK/device both claim a 1.0 mm unit. The
-  scale is stable to 1e-5 over 10 frames, so the *stream* is consistent; the
-  open question is whether the factor belongs to the depth stream or to the
-  cell chain's scale. A caliper-measured opaque target (or the 11 x 8 board
-  with its true square size verified) separates the two.
+- **The 0.8446 scale is anchored to the cell chain, but no longer only to
+  it.** The SDK/device both claim a 1.0 mm unit. The 2026-12-01 board check
+  (`evidence/depth_board_check_20261201/`) shows the same 1.190 ratio on the
+  17 mm board and on the table, and the board's caliper thickness (9 mm)
+  divided by the raw depth thickness (10.67) gives 0.8435, 0.12 % from the
+  table-plane value. The depth stream is the outlier; the multiplier's root
+  cause (SDK/device unit vs firmware) is still unknown. The cell chain remains
+  `Partially verified`.
 - **No ROS node.** The pipeline is `scripts/depth_capture.py` (device) plus
   `scripts/depth_target.py` (offline core). The top-camera ROS-node gap is
   unchanged; the target JSON is `CellTarget`-compatible but no node publishes
@@ -181,9 +183,8 @@ box with the registered cell transform and the top-camera intrinsics:
 - **No arm motion.** Nothing here commanded the follower; the gateway was not
   used. The `min_bottom_m = 30 mm` gate that rejects a hanging gripper is
   exercised only in simulation.
-- **Next:** opaque target + caliper repeat, a top-face plane fit for the yaw,
-  then feed the depth target into the transport MVE as a seed-free target
-  source.
+- **Next:** a top-face plane fit for the yaw on translucent tops, then feed
+  the depth target into the transport MVE as a seed-free target source.
 
 ## Files
 

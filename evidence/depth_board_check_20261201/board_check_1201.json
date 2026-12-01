@@ -1,0 +1,75 @@
+{
+ "board": {
+  "pattern_inner_corners": [
+   11,
+   8
+  ],
+  "square_m": 0.017,
+  "spacing_px": 12.867,
+  "recorded_thickness_m": 0.009,
+  "detector": "cv2.findChessboardCornersSB (normalize+exhaustive)"
+ },
+ "pnp_17mm": {
+  "distance_m": 0.5278,
+  "board_plane_m": 0.4544,
+  "cell_z_mean_m": 0.00907,
+  "cell_center_xy_m": [
+   0.4043,
+   0.01143
+  ],
+  "cell_long_axis_yaw_deg": 92.591,
+  "reproj_max_px": 0.213
+ },
+ "pnp_14mm_rejected": {
+  "distance_m": 0.4347,
+  "board_plane_m": 0.3742,
+  "cell_z_mean_m": 0.08915,
+  "cell_center_xy_m": [
+   0.44051,
+   0.00941
+  ],
+  "cell_long_axis_yaw_deg": 92.591,
+  "reproj_max_px": 0.213
+ },
+ "depth_table_check": {
+  "scale": 0.84639,
+  "tilt_deg": 0.631,
+  "rms_mm": 4.11,
+  "note": "board inside the check window biases this; the board-free capture gives 0.84450"
+ },
+ "depth_board_plane_unit1_m": 0.5409,
+ "depth_board_plane_scaled_m": 0.4568,
+ "depth_to_pnp17_ratio": 1.1903,
+ "detector": {
+  "center_m": [
+   0.40457,
+   0.02061,
+   0.01022
+  ],
+  "yaw_deg": -87.893,
+  "length_m": 0.24537,
+  "width_m": 0.20656,
+  "height_m": 0.01022,
+  "fill": 0.929,
+  "boundary_rms_mm": 47.04,
+  "points": 25995,
+  "top_points": 25954
+ },
+ "detector_vs_pnp17": {
+  "dx_mm": 0.27,
+  "dy_mm": 9.18,
+  "dyaw_deg": -0.484,
+  "dheight_mm": 1.15,
+  "note": "detector rectangle is the board outer edge; PnP centre is the inner 11x8 grid"
+ },
+ "depth_thickness": {
+  "table_plane_unit1_m": 0.5515,
+  "board_plane_unit1_m": 0.5409,
+  "thickness_units_mm": 10.67,
+  "thickness_scaled_mm": 9.01,
+  "recorded_thickness_mm": 9.0,
+  "scale_from_thickness": 0.8435,
+  "scale_from_table_boards_free": 0.8445,
+  "relative_difference_pct": 0.12
+ }
+}
