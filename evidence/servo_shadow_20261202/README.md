@@ -60,6 +60,16 @@ bridged, all valid. See `moving_10hz/`. It is moving-target consistency data,
 not an independent pose-accuracy run (the reference is the next measurement,
 and no in-motion frame was saved).
 
+## Fused top+wrist follow-up (10 Hz)
+
+After the arm was hand-guided to a working pose (teach, then exit and reset;
+no commanded motion), a 10 s fused run at 10 Hz produced 40 measured targets
+with `top_335l 0.30 / wrist_305 0.70`. The settled fused pose was
+(0.2125, 0.1207 m) / -0.92 deg and the shadow prediction error was 3.6 um
+median / 52 um max at 100 ms; 11 frames were fusion-rejected and coasted, and
+the first 3 measured frames locked onto another bright object before the
+wrist prior settled. See `fused_10hz/`.
+
 ## Limits
 
 * Static tray only; no moving-target run was possible without an operator
