@@ -326,24 +326,7 @@ def wrist_observation(
                        if valid.size else float('nan'))
     valid_count = sum(1 for value in heights if math.isfinite(value))
     fallback = valid_count < 3
-    if fallback:
-        homography = projection_homography(matrix, np.asarray(
-            cell_from_camera, dtype=np.float64), float(height_m))
-        query = np.column_stack([box, np.ones(4)]) @ np.linalg.inv(
-            homography).T
-        cell = query[:, :2] / query[:, 2:3]
-        center = cell.mean(axis=0)
-        center = np.array([center[0], center[1], float(height_m)])
-        sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
-                 for index in range(4)]
-        index = int(np.argmax(sides))
-        vector = cell[(index + 1) % 4] - cell[index]
-        yaw = math.atan2(vector[1], vector[0])
-        sigma_xy = 0.006
-        sigma_z = 0.006
-        depth_m = float(np.linalg.norm(
-            center - np.asarray(cell_from_camera, dtype=np.float64)[:3, 3]))
-    else:
+    if not fallback:
         # Replace missing corners with the mean valid depth.
         filled = [value if math.isfinite(value)
                   else float(np.nanmean(heights)) for value in heights]
@@ -357,15 +340,26 @@ def wrist_observation(
         camera_points = np.asarray(camera_points, dtype=np.float64)
         transform = np.asarray(cell_from_camera, dtype=np.float64)
         cell = (camera_points @ transform[:3, :3].T) + transform[:3, 3]
+        # A corner can land on the gripper jaws (closer than the tray) while
+        # still returning valid depth; the four heights must agree with the
+        # known tray-top plane, else the plane homography is used instead.
+        if (float(np.max(cell[:, 2]) - np.min(cell[:, 2])) > 0.02
+                or abs(float(np.mean(cell[:, 2])) - float(height_m)) > 0.02):
+            fallback = True
+    if fallback:
+        homography = projection_homography(matrix, np.asarray(
+            cell_from_camera, dtype=np.float64), float(height_m))
+        query = np.column_stack([box, np.ones(4)]) @ np.linalg.inv(
+            homography).T
+        cell = query[:, :2] / query[:, 2:3]
         center = cell.mean(axis=0)
-        sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
-                 for index in range(4)]
-        index = int(np.argmax(sides))
-        vector = cell[(index + 1) % 4] - cell[index]
-        if vector[0] < 0:
-            vector = -vector
-        yaw = math.atan2(vector[1], vector[0])
-        yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
+        center = np.array([center[0], center[1], float(height_m)])
+        sigma_xy = 0.006
+        sigma_z = 0.006
+        depth_m = float(np.linalg.norm(
+            center - np.asarray(cell_from_camera, dtype=np.float64)[:3, 3]))
+    else:
+        center = cell.mean(axis=0)
         depth_m = float(np.nanmedian(filled))
         if not (min_depth_m <= depth_m <= max_depth_m):
             raise ServoObservationError(
@@ -373,6 +367,14 @@ def wrist_observation(
                     depth_m, min_depth_m, max_depth_m))
         sigma_xy = 0.002 + 0.0015 * depth_m
         sigma_z = 0.002 + 0.01 * depth_m
+    sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
+             for index in range(4)]
+    index = int(np.argmax(sides))
+    vector = cell[(index + 1) % 4] - cell[index]
+    if vector[0] < 0:
+        vector = -vector
+    yaw = math.atan2(vector[1], vector[0])
+    yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
     # The pixel-space min-area rect is ambiguous under an oblique view: the
     # short side can project longer, and per-corner depth can flip which side
     # is longest. Take the yaw from the plane rectangle's long axis instead;

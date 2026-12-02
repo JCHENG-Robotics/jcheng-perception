@@ -161,6 +161,45 @@ def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     assert abs(observed_yaw - yaw) <= math.radians(1.0)
 
 
+def test_wrist_observation_ignores_corner_depth_on_the_gripper() -> None:
+    """A near gripper jaw must not lift the tray target off its plane."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["wrist_305"]
+    cell_from_camera = np.array([
+        [1.0, 0.0, 0.0, 0.30],
+        [0.0, -1.0, 0.0, 0.00],
+        [0.0, 0.0, -1.0, 0.40],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+    center = np.array([0.30, 0.00, HEIGHT])
+    yaw = 0.10
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    depth = np.full((480, 640), 0.383 / 0.001, dtype=np.float32)
+    homography = projection_homography(spec.intrinsics, cell_from_camera, HEIGHT)
+    c, s = math.cos(yaw), math.sin(yaw)
+    corners = np.array([
+        [-LENGTH / 2, -WIDTH / 2], [LENGTH / 2, -WIDTH / 2],
+        [LENGTH / 2, WIDTH / 2], [-LENGTH / 2, WIDTH / 2]])
+    corners = corners @ np.array([[c, -s], [s, c]]).T + center[:2]
+    query = np.column_stack([corners, np.ones(4)]) @ homography.T
+    pixels = query[:, :2] / query[:, 2:3]
+    # The two near corners hit the gripper jaws at 100 mm instead of the tray.
+    for u, v in pixels[2:]:
+        x, y = int(round(u)), int(round(v))
+        depth[y - 2:y + 3, x - 2:x + 3] = 0.100 / 0.001
+    observation = wrist_observation(
+        image,
+        depth,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        depth_scale_m=0.001,
+        height_m=HEIGHT,
+    )
+    assert abs(observation.position_base[2] - HEIGHT) <= 0.005
+    assert observation.detection_score == 0.6  # plane fallback
+
+
 def test_wrist_observation_yaw_uses_the_cell_plane_on_an_oblique_view() -> None:
     """A pixel-space rect can swap the tray length and width on an oblique view."""
     specs, _ = load_servo_configs(SERVO_CONFIG)
