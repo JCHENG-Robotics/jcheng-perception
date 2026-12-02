@@ -171,3 +171,29 @@ def test_fuse_servo_target_combines_the_views() -> None:
     assert payload["position"][0] > 0.301
     assert payload["position"][0] < 0.303
     assert abs(payload["yaw_deg"] - math.degrees(0.12)) < 2.0
+
+
+def test_fuse_servo_target_accepts_a_rectangle_yaw_flip() -> None:
+    """A rectangular tray's yaw is defined modulo pi, not 2*pi."""
+    specs, fusion = load_servo_configs(SERVO_CONFIG)
+    top = make_observation(
+        camera_id="top_335l", role=Role.EXTERNAL,
+        position_m=[0.300, 0.000, HEIGHT], yaw_rad=0.0,
+        sigma_xy_m=0.004, sigma_z_m=0.005, capture_ns=100,
+        frame_id_camera="camera_color_optical_frame",
+    )
+    wrist = make_observation(
+        camera_id="wrist_305", role=Role.WRIST,
+        position_m=[0.303, 0.001, HEIGHT], yaw_rad=math.pi - 0.02,
+        sigma_xy_m=0.002, sigma_z_m=0.003, capture_ns=110,
+        frame_id_camera="wrist_camera_color_optical_frame",
+    )
+    payload = fuse_servo_target([top, wrist], specs, fusion, phase=Phase.FINE)
+    assert payload is not None
+    # The external view supplies the rectangle yaw; the wrist only the
+    # fine position. A ~pi wrist flip must not rotate the tool by pi.
+    assert abs(payload["yaw_deg"]) < 2.0
+    yaw_error = abs(
+        ((math.radians(payload["yaw_deg"]) + math.pi / 2.0) % math.pi)
+        - math.pi / 2.0)
+    assert yaw_error < math.radians(2.0)

@@ -355,8 +355,12 @@ def fuse_servo_target(observations: Iterable[TargetObservation], specs,
                 first.position_base - second.position_base))
             yaw_first = yaw_from_quaternion(first.orientation_base)
             yaw_second = yaw_from_quaternion(second.orientation_base)
-            yaw_error = abs((yaw_first - yaw_second + math.pi)
-                            % (2.0 * math.pi) - math.pi)
+            # The fused target is a rectangular tray: the per-view rectangle
+            # yaw is normalised to [-90, 90] deg, but the wrist hand-eye/cell
+            # transform can add a pi flip. Compare the long axis modulo pi.
+            yaw_error = abs(
+                ((yaw_first - yaw_second + math.pi / 2.0) % math.pi)
+                - math.pi / 2.0)
             if (distance > max_position_disagreement_m
                     or yaw_error > max_yaw_disagreement_rad):
                 raise ServoObservationError(
@@ -365,10 +369,21 @@ def fuse_servo_target(observations: Iterable[TargetObservation], specs,
     fused = fuse_observations(observations, phase, specs, fusion)
     if fused is None:
         return None
-    if fused.orientation_base is None:
+    # The tray is a rectangle: its yaw is defined modulo pi. Prefer the
+    # external/coarse view's yaw (the top sees the whole rectangle) and
+    # normalise it; the wrist contributes the fine position.
+    external = [
+        observation for observation in observations
+        if observation.role == Role.EXTERNAL
+        and observation.orientation_base is not None
+    ]
+    if external:
+        yaw = yaw_from_quaternion(external[0].orientation_base)
+    elif fused.orientation_base is None:
         yaw = 0.0
     else:
         yaw = yaw_from_quaternion(fused.orientation_base)
+    yaw = ((yaw + math.pi / 2.0) % math.pi) - math.pi / 2.0
     return {
         "schema": SERVO_TARGET_SCHEMA,
         "frame": fusion.target_frame,
