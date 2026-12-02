@@ -161,6 +161,35 @@ def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     assert abs(observed_yaw - yaw) <= math.radians(1.0)
 
 
+def test_wrist_observation_yaw_uses_the_cell_plane_on_an_oblique_view() -> None:
+    """A pixel-space rect can swap the tray length and width on an oblique view."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    top = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    center = np.array([0.30, 0.03, HEIGHT])
+    yaw = math.radians(5.0)
+    image = _render_rect(top.intrinsics, cell_from_camera, center, yaw)
+    # A translucent side-wall sliver, as seen from the wrist, widens the blob.
+    _draw_rect(image, top.intrinsics, cell_from_camera, center, yaw,
+               length=LENGTH, width=WIDTH + 0.030, offset_y=0.015,
+               color=(235, 225, 220))
+    depth = np.zeros((480, 640), np.float32)
+    observation = wrist_observation(
+        image,
+        depth,
+        camera_matrix=top.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        depth_scale_m=0.001,
+        height_m=HEIGHT,
+    )
+    observed_yaw = math.atan2(
+        observation.orientation_base[2], observation.orientation_base[3]) * 2.0
+    assert abs(observed_yaw - yaw) <= math.radians(2.0)
+    assert np.linalg.norm(observation.position_base - center) <= 0.03
+
+
 def test_top_observation_ignores_a_larger_keyboard_blob() -> None:
     specs, _ = load_servo_configs(SERVO_CONFIG)
     spec = specs["top_335l"]

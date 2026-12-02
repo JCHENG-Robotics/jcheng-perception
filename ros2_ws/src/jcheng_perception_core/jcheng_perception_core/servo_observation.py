@@ -294,8 +294,9 @@ def wrist_observation(
     The depth is registered to the colour grid (`D2C_SW`). Four min-area-rect
     corners are sampled; if the depth is missing at a corner the cell-plane
     homography at ``height_m`` is used as a fallback and the covariance is
-    widened. The camera pose must already be the live ``T_cell_cam`` from FK +
-    hand-eye.
+    widened. The rectangle yaw itself is fitted on the cell plane, where the
+    pixel-space rect cannot confuse the 128 mm length with the 86 mm width.
+    The camera pose must already be the live ``T_cell_cam`` from FK + hand-eye.
     """
     import cv2
 
@@ -372,6 +373,20 @@ def wrist_observation(
                     depth_m, min_depth_m, max_depth_m))
         sigma_xy = 0.002 + 0.0015 * depth_m
         sigma_z = 0.002 + 0.01 * depth_m
+    # The pixel-space min-area rect is ambiguous under an oblique view: the
+    # short side can project longer, and per-corner depth can flip which side
+    # is longest. Take the yaw from the plane rectangle's long axis instead;
+    # the depth path still supplies the fine position.
+    try:
+        homography = projection_homography(
+            matrix, np.asarray(cell_from_camera, dtype=np.float64),
+            float(height_m))
+        _, plane_yaw, _ = _rect_pose_from_plane(
+            contour, np.linalg.inv(homography),
+            min_side_m=0.04, max_side_m=0.25)
+        yaw = plane_yaw
+    except ServoObservationError:
+        pass
     position = np.array([center[0], center[1], center[2]])
     sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
              for index in range(4)]
