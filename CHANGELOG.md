@@ -8,6 +8,14 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Hand-eye qualification gate (D18, 2026-12-02): `jcheng_perception_core`
+  rejects a `wrist_tf.yaml` that claims `valid`/`deployable` unless it carries
+  a qualified record — ≥8 poses, C ≤5 mm/1°, LOO ≤5 mm/1°, reprojection
+  ≤1 px, finite/unit transform, qualified intrinsics, qualified clock and a
+  `sha256:` evidence receipt. Configs without a claim keep the legacy behavior;
+  the Ti5 provisional record cannot become `valid=true`. 7 core tests + 2
+  loader tests (skip without `rclpy`); full suite 249 passed, 3 skipped.
+  `docs/HANDEYE-QUALIFICATION.md`.
 - Servo fusion live fixes (2026-12-02): the tray mask is now a bright
   narrow-band colour test (the brown fixture and tan table no longer pass),
   the top producer selects the contour whose 128 x 86 footprint fits instead
