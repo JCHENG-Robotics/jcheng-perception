@@ -207,6 +207,33 @@ def _bilinear(image, x, y):
     )
 
 
+def _bilinear_grid(image, x, y):
+    """Vectorised :func:`_bilinear` over coordinate arrays.
+
+    Out-of-image samples are NaN, exactly like the scalar helper. The interior
+    arithmetic is the same four-pixel blend, so a fit sees the same numbers;
+    this only removes the per-pixel Python loop.
+    """
+    height, width = image.shape[:2]
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    valid = ((x >= 0.0) & (x < width - 1.0)
+             & (y >= 0.0) & (y < height - 1.0))
+    x0 = np.zeros(x.shape, dtype=np.int64)
+    y0 = np.zeros(y.shape, dtype=np.int64)
+    x0[valid] = np.floor(x[valid]).astype(np.int64)
+    y0[valid] = np.floor(y[valid]).astype(np.int64)
+    fx = np.where(valid, x - x0, 0.0)
+    fy = np.where(valid, y - y0, 0.0)
+    blended = (
+        image[y0, x0] * (1.0 - fx) * (1.0 - fy)
+        + image[y0, x0 + 1] * fx * (1.0 - fy)
+        + image[y0 + 1, x0] * (1.0 - fx) * fy
+        + image[y0 + 1, x0 + 1] * fx * fy
+    )
+    return np.where(valid, blended, np.nan)
+
+
 def _sample_edge(image, start_px, end_px, inward_normal, search_px, samples):
     """Sample gradient peaks along one edge.
 
@@ -229,25 +256,22 @@ def _sample_edge(image, start_px, end_px, inward_normal, search_px, samples):
     normal /= normal_length
 
     offsets = np.arange(-int(search_px), int(search_px) + 1, dtype=np.float64)
-    pixels = []
-    gradients = []
-    for fraction in np.linspace(0.08, 0.92, int(samples)):
-        base = start + direction * (fraction * length)
-        coordinates = base + np.outer(offsets, normal)
-        values = np.array([
-            _bilinear(image, x, y) for x, y in coordinates])
-        if not np.any(np.isfinite(values)):
-            continue
-        gradient = np.gradient(values)
-        gradient[~np.isfinite(gradient)] = 0.0
-        index = int(np.argmax(np.abs(gradient)))
-        if index == 0 or index == len(gradient) - 1:
-            continue
-        pixels.append(coordinates[index])
-        gradients.append(float(gradient[index]))
-    if not pixels:
+    fractions = np.linspace(0.08, 0.92, int(samples))
+    bases = start[None, :] + direction[None, :] * (
+        fractions[:, None] * length)
+    coordinates = bases[:, None, :] + offsets[None, :, None] * normal
+    values = _bilinear_grid(
+        image, coordinates[:, :, 0], coordinates[:, :, 1])
+    finite = np.any(np.isfinite(values), axis=1)
+    gradient = np.gradient(values, axis=1)
+    gradient[~np.isfinite(gradient)] = 0.0
+    index = np.argmax(np.abs(gradient), axis=1)
+    rows = np.arange(len(fractions))
+    keep = finite & (index != 0) & (index != len(offsets) - 1)
+    if not np.any(keep):
         raise RectangleError('no gradient peaks found on an edge')
-    return np.array(pixels, dtype=np.float64), np.array(gradients)
+    return (coordinates[rows[keep], index[keep]],
+            gradient[rows[keep], index[keep]])
 
 
 def _fit_line(points_xy, reference_direction):

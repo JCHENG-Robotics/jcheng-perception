@@ -8,6 +8,19 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Servo tracker and a 2x faster edge fit (2026-12-02): `servo_tracker.py`
+  adds a timestamped constant-velocity Kalman filter over the tray pose
+  `[x, y, yaw, vx, vy, omega]`, with yaw handled modulo pi, speed-gated
+  prediction and bounded coast/lost. `scripts/eval_tracker.py` runs seg-fit
+  over the 4 fps sweep and shows the tracker raises valid targets from 61/81
+  to 75/81; a one-frame hold is 1.31 mm median but a 0.5-0.75 s hold reaches
+  84 mm, so a control target must be gated on `source_age_s <= 0.25`.
+  Prediction at 250/500 ms does not beat holding on this start-stop sweep; the
+  10 Hz constant-velocity unit test is the positive case. The known-rectangle
+  edge fit was vectorised with an equivalence-tested bilinear grid: 17.4 ->
+  2.5 ms, so seg-fit drops from 30.6 to 16.1 ms at imgsz 640 and fits inside a
+  20 Hz tick. Offline only: no camera, arm, DDS or motion.
+
 - Offline tray-target benchmark and 4-corner labels (2026-12-02): a
   quality-gated label builder turns the known-rectangle sweep fits into a
   YOLO-pose dataset (68 train / 13 val / 9 cross-session test, 640x480), and

@@ -198,7 +198,7 @@ def target_corners(target, camera_matrix, cell_from_camera):
 class SegSource:
     """YOLO segmentation mask -> plane seed -> known-rectangle fit."""
 
-    def __init__(self, weights, conf, device, distortion):
+    def __init__(self, weights, conf, device, distortion, imgsz=640):
         """Load the model once."""
         try:
             from ultralytics import YOLO
@@ -209,6 +209,7 @@ class SegSource:
         self.model = YOLO(weights, task='segment')
         self.conf = float(conf)
         self.device = str(device)
+        self.imgsz = int(imgsz)
         self.distortion = np.asarray(distortion, dtype=np.float64).reshape(
             1, -1)
 
@@ -218,7 +219,7 @@ class SegSource:
 
         undistorted = cv2.undistort(image, camera_matrix, self.distortion)
         results = self.model.predict(
-            image, imgsz=640, conf=self.conf, device=self.device,
+            image, imgsz=self.imgsz, conf=self.conf, device=self.device,
             verbose=False)
         if not results or results[0].masks is None:
             raise ServoObservationError('no segmentation mask')
@@ -367,7 +368,8 @@ def build_context(args, distortion):
     if 'seg-fit' in args.sources:
         try:
             context['seg'] = SegSource(args.seg_weights, args.conf,
-                                       args.device, distortion)
+                                       args.device, distortion,
+                                       imgsz=args.seg_imgsz)
         except RuntimeError as error:
             problems['seg-fit'] = str(error)
     if 'keypoint' in args.sources or 'keypoint-fit' in args.sources:
@@ -545,6 +547,7 @@ def main(argv=None):
     parser.add_argument('--keypoint-weights',
                         default='/opt/jcheng/models/tray_pose_20261202/'
                                 'best.pt')
+    parser.add_argument('--seg-imgsz', type=int, default=640)
     parser.add_argument('--conf', type=float, default=0.25)
     parser.add_argument('--device', default='0')
     parser.add_argument('--out', required=True)
