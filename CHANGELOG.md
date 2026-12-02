@@ -19,7 +19,11 @@ their original narrative order.
   10 Hz constant-velocity unit test is the positive case. The known-rectangle
   edge fit was vectorised with an equivalence-tested bilinear grid: 17.4 ->
   2.5 ms, so seg-fit drops from 30.6 to 16.1 ms at imgsz 640 and fits inside a
-  20 Hz tick. Offline only: no camera, arm, DDS or motion.
+  20 Hz tick. `live_fused_target.py --tracker shadow` runs the same
+  `ShadowTracker` beside the live stream and writes a sidecar JSONL
+  (prediction error, filtered pose/velocity, age, coast/valid) without
+  changing the published target; the live camera run is pending a hardware
+  session. Offline only: no camera, arm, DDS or motion.
 
 - Offline tray-target benchmark and 4-corner labels (2026-12-02): a
   quality-gated label builder turns the known-rectangle sweep fits into a

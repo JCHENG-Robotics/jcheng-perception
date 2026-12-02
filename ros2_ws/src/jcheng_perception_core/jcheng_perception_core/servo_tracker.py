@@ -242,3 +242,96 @@ class PoseTracker:
         self.covariance = None
         self.stamp_ns = None
         self.last_update_ns = None
+
+
+class ShadowTracker:
+    """Run a tracker beside a live target stream without changing it.
+
+    The producer keeps publishing its measured target; this class only writes
+    a sidecar record. Each accepted measurement is predicted from the
+    previous state *before* the update, so the record carries the shadow
+    prediction error at the real capture interval. Rejected or missing frames
+    are recorded with ``measured=False`` and the hold policy applied.
+
+    ``hold_below_mps`` gates the prediction before a measurement (the control
+    tick); across a missed frame the pose is held, because extrapolating a
+    target that just stopped overshoots.
+    """
+
+    def __init__(self, tracker=None, *, hold_below_mps=0.015,
+                 coast_hold=True):
+        """Create the shadow wrapper around an optional tracker."""
+        self.tracker = tracker if tracker is not None else PoseTracker()
+        self.hold_below_mps = float(hold_below_mps)
+        self.coast_hold = bool(coast_hold)
+
+    def observe(self, position_m, yaw_rad, stamp_ns, *,
+                position_sigma_m=None, yaw_sigma_rad=None):
+        """Record one accepted measurement and update the filter.
+
+        Returns the shadow record. If the stream timestamp moved backwards,
+        the filter is reset and the record says so instead of raising.
+        """
+        stamp_ns = int(stamp_ns)
+        position = np.asarray(position_m, dtype=np.float64).reshape(-1)
+        record = {'stamp_ns': stamp_ns, 'measured': True}
+        if self.tracker.state is not None:
+            try:
+                prediction = self.tracker.predict(
+                    stamp_ns, hold_below_mps=self.hold_below_mps)
+                record['prediction_mm'] = float(np.linalg.norm(
+                    prediction.position_m - position[:2]))
+                record['prediction_yaw_deg'] = self._yaw_error_deg(
+                    prediction.yaw_rad, yaw_rad)
+                record['predicted_source_age_s'] = prediction.source_age_s
+            except TrackerError:
+                self.tracker.reset()
+                record['reset'] = True
+        try:
+            state = self.tracker.update(
+                position, yaw_rad, stamp_ns,
+                position_sigma_m=position_sigma_m,
+                yaw_sigma_rad=yaw_sigma_rad)
+        except TrackerError:
+            self.tracker.reset()
+            state = self.tracker.update(
+                position, yaw_rad, stamp_ns,
+                position_sigma_m=position_sigma_m,
+                yaw_sigma_rad=yaw_sigma_rad)
+            record['reset'] = True
+        record.update(self._state_fields(state))
+        return record
+
+    def miss(self, stamp_ns, reason=''):
+        """Record a frame that produced no accepted measurement."""
+        stamp_ns = int(stamp_ns)
+        record = {'stamp_ns': stamp_ns, 'measured': False, 'reason': reason}
+        gate = (float('inf') if self.coast_hold else self.hold_below_mps)
+        try:
+            state = self.tracker.predict(stamp_ns, hold_below_mps=gate)
+        except TrackerError:
+            record.update({'valid': False, 'reason': reason or 'no state'})
+            return record
+        record.update(self._state_fields(state))
+        record['held_position_m'] = [float(value)
+                                     for value in state.position_m]
+        record['held_yaw_deg'] = math.degrees(state.yaw_rad)
+        return record
+
+    @staticmethod
+    def _state_fields(state):
+        return {
+            'position_m': [float(value) for value in state.position_m],
+            'yaw_deg': math.degrees(state.yaw_rad),
+            'velocity_mps': [float(value) for value in state.velocity_mps],
+            'speed_mps': float(np.linalg.norm(state.velocity_mps)),
+            'yaw_rate_rad_s': float(state.yaw_rate_rad_s),
+            'source_age_s': float(state.source_age_s),
+            'coasting': bool(state.coasting),
+            'valid': bool(state.valid),
+        }
+
+    @staticmethod
+    def _yaw_error_deg(first, second):
+        difference = (float(first) - float(second) + math.pi / 2.0) % math.pi
+        return math.degrees(abs(difference - math.pi / 2.0))
