@@ -237,3 +237,46 @@ def best_symmetry_corners(observed, reference):
     direction, shift = _SYMMETRIES[int(np.argmin(errors.mean(axis=1)))]
     indices = [(direction * (index + shift)) % 4 for index in range(4)]
     return np.asarray(observed, dtype=np.float64)[indices]
+
+
+def crop_side_for(box_width_px, box_height_px, scale=2.5, min_side_px=96,
+                  max_side_px=320):
+    """Return the square ROI side for a tray box of the given pixel size.
+
+    A fixed multiple of the larger box side keeps the tray at roughly the same
+    fraction of the crop across the close-up sweep and the wide session
+    frames. The side is clamped so a tiny box is not blown up without limit.
+    """
+    side = float(scale) * max(float(box_width_px), float(box_height_px))
+    return float(min(max(side, float(min_side_px)), float(max_side_px)))
+
+
+def crop_window(center_px, side_px, image_shape):
+    """Return an integer ``(x0, y0, side)`` square window inside the image.
+
+    The window is shifted (not shrunk) to stay inside the frame. Training and
+    inference must use this exact function so the crop coordinates agree.
+    """
+    height, width = image_shape[:2]
+    side = int(round(min(float(side_px), float(width), float(height))))
+    if side < 1:
+        raise TrackEvalError('crop side must be positive')
+    x0 = int(round(float(center_px[0]) - side / 2.0))
+    y0 = int(round(float(center_px[1]) - side / 2.0))
+    x0 = min(max(x0, 0), int(width) - side)
+    y0 = min(max(y0, 0), int(height) - side)
+    return x0, y0, side
+
+
+def map_to_crop(corners_px, window):
+    """Map full-image pixels to crop pixels (``(x - x0, y - y0)``)."""
+    x0, y0, _ = window
+    return np.asarray(corners_px, dtype=np.float64) - np.array(
+        [float(x0), float(y0)])
+
+
+def map_from_crop(crop_pixels, window):
+    """Map crop pixels back to full-image pixels."""
+    x0, y0, _ = window
+    return np.asarray(crop_pixels, dtype=np.float64) + np.array(
+        [float(x0), float(y0)])
