@@ -229,6 +229,115 @@ def test_wrist_observation_yaw_uses_the_cell_plane_on_an_oblique_view() -> None:
     assert np.linalg.norm(observation.position_base - center) <= 0.03
 
 
+def test_wrist_observation_votes_the_long_axis_on_a_short_visible_band() -> None:
+    """A visible band shorter than the 86 mm width must not flip the yaw."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["wrist_305"]
+    cell_from_camera = np.array([
+        [1.0, 0.0, 0.0, 0.30],
+        [0.0, -1.0, 0.0, 0.00],
+        [0.0, 0.0, -1.0, 0.40],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+    center = np.array([0.30, 0.00, HEIGHT])
+    # 50 deg puts the representative four-fold vote on the short axis, so the
+    # known-width rule has to add the 90 deg term.
+    yaw = math.radians(50.0)
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    # A dark on-plane plate hides the far 64 mm, leaving a 64 x 86 mm band
+    # whose visible length is shorter than the tray width.
+    _draw_rect(image, spec.intrinsics, cell_from_camera, center, yaw,
+               length=0.068, width=WIDTH + 0.030, color=(25, 25, 28),
+               offset_x=-0.034 * math.cos(yaw),
+               offset_y=-0.034 * math.sin(yaw))
+    depth = np.zeros((480, 640), np.float32)
+    observation = wrist_observation(
+        image,
+        depth,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        depth_scale_m=0.001,
+        height_m=HEIGHT,
+    )
+    observed_yaw = math.atan2(
+        observation.orientation_base[2], observation.orientation_base[3]) * 2.0
+    error = abs(((observed_yaw - yaw + math.pi / 2.0) % math.pi)
+                - math.pi / 2.0)
+    assert error <= math.radians(5.0), math.degrees(observed_yaw)
+
+
+def test_wrist_observation_honours_a_long_axis_hint() -> None:
+    """The top view's yaw resolves the 90 deg ambiguity of a close view."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["wrist_305"]
+    cell_from_camera = np.array([
+        [1.0, 0.0, 0.0, 0.30],
+        [0.0, -1.0, 0.0, 0.00],
+        [0.0, 0.0, -1.0, 0.40],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+    center = np.array([0.30, 0.00, HEIGHT])
+    yaw = math.radians(50.0)
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    _draw_rect(image, spec.intrinsics, cell_from_camera, center, yaw,
+               length=0.068, width=WIDTH + 0.030, color=(25, 25, 28),
+               offset_x=-0.034 * math.cos(yaw),
+               offset_y=-0.034 * math.sin(yaw))
+    depth = np.zeros((480, 640), np.float32)
+    observation = wrist_observation(
+        image,
+        depth,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        depth_scale_m=0.001,
+        height_m=HEIGHT,
+        long_axis_hint_rad=yaw,
+    )
+    observed_yaw = math.atan2(
+        observation.orientation_base[2], observation.orientation_base[3]) * 2.0
+    error = abs(((observed_yaw - yaw + math.pi / 2.0) % math.pi)
+                - math.pi / 2.0)
+    assert error <= math.radians(5.0), math.degrees(observed_yaw)
+
+
+def test_top_observation_uses_a_position_prior() -> None:
+    """A same-sized white blob elsewhere must not win over the tray."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    center = np.array([0.30, 0.05, HEIGHT])
+    yaw = 0.10
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    # A translucent side-wall sliver inflates the true tray footprint.
+    _draw_rect(image, spec.intrinsics, cell_from_camera, center, yaw,
+               length=LENGTH, width=WIDTH + 0.030, offset_y=0.015,
+               color=(235, 225, 220))
+    # A second, exactly tray-sized white connector elsewhere in the ROI wins
+    # the nominal-size score when there is no prior.
+    false_center = np.array([0.20, -0.10, HEIGHT])
+    _draw_rect(image, spec.intrinsics, cell_from_camera, false_center, 0.0)
+    without = top_observation(
+        image,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        height_m=HEIGHT,
+    )
+    assert np.linalg.norm(without.position_base - false_center) <= 0.01
+    with_prior = top_observation(
+        image,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        height_m=HEIGHT,
+        position_prior=center[:2],
+    )
+    assert np.linalg.norm(with_prior.position_base - center) <= 0.02
+
+
 def test_top_observation_ignores_a_larger_keyboard_blob() -> None:
     specs, _ = load_servo_configs(SERVO_CONFIG)
     spec = specs["top_335l"]
@@ -248,6 +357,26 @@ def test_top_observation_ignores_a_larger_keyboard_blob() -> None:
         height_m=HEIGHT,
     )
     assert np.linalg.norm(observation.position_base - center) <= 0.005
+
+
+def test_align_long_axis_swaps_only_for_a_ninety_degree_ambiguity() -> None:
+    from jcheng_perception_core.servo_observation import align_long_axis
+
+    assert abs(align_long_axis(0.0, 0.10)) < 1e-12
+    assert abs(align_long_axis(0.0, 0.10 + math.pi / 2.0)
+               - math.pi / 2.0) < 1e-12
+    # -40 deg is the short axis of a 50 deg tray; the hint swaps it.
+    assert abs(align_long_axis(math.radians(-40.0), math.radians(50.0))
+               - math.radians(50.0)) < 1e-9
+
+
+def test_border_segment_only_flags_runs_between_border_endpoints() -> None:
+    from jcheng_perception_core.servo_observation import _border_segment
+
+    shape = (480, 640)
+    assert _border_segment((10, 0), (600, 0), shape, 2.0)
+    assert not _border_segment((10, 20), (600, 20), shape, 2.0)
+    assert not _border_segment((10, 0), (10, 300), shape, 2.0)
 
 
 def test_fusion_rejects_views_that_disagree() -> None:

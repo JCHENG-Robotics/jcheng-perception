@@ -25,6 +25,8 @@ from .weighting import fuse_observations
 
 SERVO_TARGET_SCHEMA = "jcheng.perception.servo_target.v1"
 TRAY_LABEL = "tray"
+TRAY_LENGTH_M = 0.128
+TRAY_WIDTH_M = 0.086
 
 
 class ServoObservationError(RuntimeError):
@@ -41,6 +43,19 @@ def yaw_from_quaternion(quaternion) -> float:
     """Return the yaw of a quaternion ``(x, y, z, w)``."""
     x, y, z, w = np.asarray(quaternion, dtype=np.float64).reshape(4)
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def align_long_axis(yaw_rad: float, hint_rad: float) -> float:
+    """Return the rectangle axis closest to ``hint_rad``.
+
+    A rectangular tray's yaw is defined modulo pi, while the edge vote is
+    defined modulo 90 deg. Pick the candidate 90 deg away when it is the
+    closer axis.
+    """
+    yaw = float(yaw_rad)
+    difference = abs(((yaw - float(hint_rad) + math.pi / 2.0) % math.pi)
+                     - math.pi / 2.0)
+    return yaw + math.pi / 2.0 if difference > math.pi / 4.0 else yaw
 
 
 def make_observation(
@@ -142,17 +157,44 @@ def _rect_pose_from_plane(contour, homography_inverse, *, min_side_m=0.05,
     return center, yaw, (long_side, short_side)
 
 
+def _border_segment(start, end, image_shape, margin_px):
+    """True when both endpoints of a run lie on the image border.
+
+    A close wrist view crops the tray at the frame edge. The contour then runs
+    along the border, and that run is not a tray edge: it must not vote.
+    """
+    height, width = image_shape[:2]
+    margin = float(margin_px)
+
+    def _on_border(point):
+        x, y = float(point[0]), float(point[1])
+        return (x <= margin or y <= margin
+                or x >= width - 1.0 - margin
+                or y >= height - 1.0 - margin)
+
+    return _on_border(start) and _on_border(end)
+
+
 def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
                    min_segment_m=0.04, min_support_m=0.08,
-                   max_deviation_deg=10.0):
+                   max_deviation_deg=10.0, image_shape=None,
+                   border_margin_px=2.0, known_width_m=None,
+                   long_axis_hint_rad=None):
     """Estimate the tray's long-axis yaw from the visible partial contour.
 
     The min-area rectangle of a footprint whose far side is hidden by the
     gripper (or extended by a side-wall sliver) rotates towards the visible
     wedge. The tray's straight runs still fix the axis modulo 90 degrees; the
-    longer cell-plane extent selects the long side. Raises
-    :class:`ServoObservationError` when the visible edges are too short or do
-    not agree on one axis.
+    longer cell-plane extent selects the long side.
+
+    A cropped wrist view adds two problems: the contour runs along the image
+    border (excluded via ``image_shape``/``border_margin_px``), and a visible
+    band can be shorter than the 86 mm width, so "longer extent wins" would
+    pick the short axis. ``known_width_m`` resolves that by keeping the axis
+    whose perpendicular extent matches the tray width, and
+    ``long_axis_hint_rad`` (e.g. the top view's yaw) resolves a remaining
+    90 degree ambiguity directly. Raises :class:`ServoObservationError` when
+    the visible edges are too short or do not agree on one axis.
     """
     import cv2
 
@@ -165,25 +207,56 @@ def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
     for index in range(len(plane)):
         delta = plane[(index + 1) % len(plane)] - plane[index]
         length = float(np.linalg.norm(delta))
-        if length >= min_segment_m:
-            segments.append((length, math.atan2(delta[1], delta[0])))
+        if length < min_segment_m:
+            continue
+        if (image_shape is not None and border_margin_px > 0
+                and _border_segment(polygon[index],
+                                    polygon[(index + 1) % len(polygon)],
+                                    image_shape, border_margin_px)):
+            continue
+        segments.append((length, math.atan2(delta[1], delta[0])))
     if len(segments) < 2:
         raise ServoObservationError("too few straight tray edges")
     # Every rectangle edge is parallel to one of the two axes, so directions
     # vote with four-fold symmetry; the longer runs dominate.
-    weight = sum(length * length for length, _ in segments)
     cosine = sum(length * length * math.cos(4.0 * angle)
                  for length, angle in segments)
     sine = sum(length * length * math.sin(4.0 * angle)
                for length, angle in segments)
     axis = math.atan2(sine, cosine) / 4.0
     points = contour.reshape(-1, 2).astype(np.float64)
+    if image_shape is not None and border_margin_px > 0:
+        # The border run also inflates the extent comparison; drop its points
+        # from the plane cloud (the tray's cut ends stay within a pixel).
+        height, width = image_shape[:2]
+        margin = float(border_margin_px)
+        keep = ((points[:, 0] > margin) & (points[:, 0] < width - 1.0 - margin)
+                & (points[:, 1] > margin)
+                & (points[:, 1] < height - 1.0 - margin))
+        if np.count_nonzero(keep) >= 4:
+            points = points[keep]
     query = np.column_stack(
         [points, np.ones(len(points))]) @ homography_inverse.T
     cell = query[:, :2] / query[:, 2:3]
     along = cell @ np.array([math.cos(axis), math.sin(axis)])
     across = cell @ np.array([-math.sin(axis), math.cos(axis)])
-    if across.max() - across.min() > along.max() - along.min():
+    along_extent = float(along.max() - along.min())
+    across_extent = float(across.max() - across.min())
+    if long_axis_hint_rad is not None:
+        axis = align_long_axis(axis, long_axis_hint_rad)
+    elif known_width_m is not None:
+        # The pair of visible long sides is one tray width apart. A visible
+        # band shorter than the width makes the plain extent comparison flip
+        # the axis, so compare both candidates against the known width.
+        width = float(known_width_m)
+        if along_extent >= 0.9 * TRAY_LENGTH_M:
+            pass
+        elif across_extent >= 0.9 * TRAY_LENGTH_M:
+            axis += math.pi / 2.0
+        elif (abs(along_extent - width) + 0.005
+                < abs(across_extent - width)):
+            axis += math.pi / 2.0
+    elif across_extent > along_extent:
         axis += math.pi / 2.0
     axis = (axis + math.pi / 2.0) % math.pi - math.pi / 2.0
     limit = math.radians(max_deviation_deg)
@@ -207,12 +280,17 @@ def top_observation(
     camera_id: str = "top_335l",
     capture_ns: int = 0,
     roi_cell=(0.05, -0.15, 0.45, 0.15),
+    position_prior=None,
 ) -> TargetObservation:
     """Measure the tray top face in the cell frame from the top colour frame.
 
     The target is the flat tray top at ``height_m``; the top view is the coarse
     producer, so its covariance is wider than the wrist's. ``roi_cell`` is the
     cell working window (x0, y0, x1, y1) that excludes the background/floor.
+    ``position_prior`` is an optional cell-frame (x, y) hint: a same-sized
+    white connector or cable can score better on the nominal footprint alone,
+    so the candidate nearest the hint (the wrist view or the last target) wins
+    and the mask window is cropped to the tray's reach around that hint.
     """
     import cv2
 
@@ -224,11 +302,24 @@ def top_observation(
         np.asarray(camera_matrix, dtype=np.float64),
         np.asarray(cell_from_camera, dtype=np.float64), float(height_m))
     x0, y0, x1, y1 = roi_cell
+    if position_prior is not None:
+        # A white cable/connector touching the tray merges into one contour
+        # and can push it past the 200 mm footprint window. The tray cannot
+        # exceed its 77 mm half-diagonal, so crop the mask window around the
+        # known position (last fused target or the wrist view) instead of
+        # relaxing the footprint gate.
+        prior_xy = np.asarray(position_prior, dtype=np.float64).reshape(-1)[:2]
+        x0 = max(x0, float(prior_xy[0]) - 0.09)
+        x1 = min(x1, float(prior_xy[0]) + 0.09)
+        y0 = max(y0, float(prior_xy[1]) - 0.09)
+        y1 = min(y1, float(prior_xy[1]) + 0.09)
     window = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
     query = np.column_stack([window, np.ones(4)]) @ homography.T
     pixels = query[:, :2] / query[:, 2:3]
     roi_mask = np.zeros(image.shape[:2], np.uint8)
     cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
+    prior = (None if position_prior is None else
+             np.asarray(position_prior, dtype=np.float64).reshape(-1)[:2])
     best = None
     last_error = None
     for candidate in _tray_contours(image, roi_mask):
@@ -238,7 +329,9 @@ def top_observation(
         except ServoObservationError as error:
             last_error = error
             continue
-        score = abs(sides[0] - 0.128) + abs(sides[1] - 0.086)
+        score = abs(sides[0] - TRAY_LENGTH_M) + abs(sides[1] - TRAY_WIDTH_M)
+        if prior is not None:
+            score += float(np.linalg.norm(center - prior))
         if best is None or score < best[0]:
             best = (score, center, yaw, candidate)
     if best is None:
@@ -250,7 +343,9 @@ def top_observation(
     # follow their long axis instead (modulo 90 deg, longer extent wins).
     orientation_sigma = 0.15
     try:
-        axis_yaw = _tray_axis_yaw(contour, np.linalg.inv(homography))
+        axis_yaw = _tray_axis_yaw(
+            contour, np.linalg.inv(homography), image_shape=image.shape,
+            known_width_m=TRAY_WIDTH_M)
         deviation = abs(((axis_yaw - yaw + math.pi / 2.0) % math.pi)
                         - math.pi / 2.0)
         if deviation <= math.radians(30.0):
@@ -288,6 +383,7 @@ def wrist_observation(
     capture_ns: int = 0,
     min_depth_m: float = 0.08,
     max_depth_m: float = 0.60,
+    long_axis_hint_rad=None,
 ) -> TargetObservation:
     """Measure the tray top face from the wrist colour+depth frame.
 
@@ -296,7 +392,9 @@ def wrist_observation(
     homography at ``height_m`` is used as a fallback and the covariance is
     widened. The rectangle yaw itself is fitted on the cell plane, where the
     pixel-space rect cannot confuse the 128 mm length with the 86 mm width.
-    The camera pose must already be the live ``T_cell_cam`` from FK + hand-eye.
+    ``long_axis_hint_rad`` (the top view's yaw) resolves the 90 degree
+    ambiguity of a cropped close view. The camera pose must already be the
+    live ``T_cell_cam`` from FK + hand-eye.
     """
     import cv2
 
@@ -379,14 +477,29 @@ def wrist_observation(
     # short side can project longer, and per-corner depth can flip which side
     # is longest. Take the yaw from the plane rectangle's long axis instead;
     # the depth path still supplies the fine position.
+    orientation_sigma = 0.03
+    homography = projection_homography(
+        matrix, np.asarray(cell_from_camera, dtype=np.float64),
+        float(height_m))
     try:
-        homography = projection_homography(
-            matrix, np.asarray(cell_from_camera, dtype=np.float64),
-            float(height_m))
         _, plane_yaw, _ = _rect_pose_from_plane(
             contour, np.linalg.inv(homography),
             min_side_m=0.04, max_side_m=0.25)
         yaw = plane_yaw
+    except ServoObservationError:
+        pass
+    # A close wrist view can crop the tray at the image border and leave a
+    # visible band shorter than the 86 mm width; the plane rectangle then
+    # flips by 90 degrees. Vote the straight visible edges on the cell plane
+    # (border runs excluded) and resolve the long axis with the known width
+    # or the top view's yaw.
+    try:
+        yaw = _tray_axis_yaw(
+            contour, np.linalg.inv(homography), image_shape=color.shape,
+            known_width_m=TRAY_WIDTH_M,
+            long_axis_hint_rad=long_axis_hint_rad,
+            min_segment_m=0.03, min_support_m=0.06)
+        orientation_sigma = 0.02
     except ServoObservationError:
         pass
     position = np.array([center[0], center[1], center[2]])
@@ -414,7 +527,7 @@ def wrist_observation(
         detection_score=0.6 if fallback else 0.9,
         depth_m=depth_m,
         occlusion_ratio=0.0 if not fallback else 0.4,
-        orientation_sigma_rad=0.03,
+        orientation_sigma_rad=orientation_sigma,
     )
 
 

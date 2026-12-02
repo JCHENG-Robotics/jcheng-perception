@@ -6,9 +6,10 @@ Orbbec SDK, measures the tray top in each view, fuses the two cell-frame
 observations with the distance/role weighting, and writes a
 `servo_target.v1` JSON for `deploy/piper-cell/servo_mve.py`.
 
-The arm must be stationary; the wrist camera pose is
-`T_cell_base @ FK(base -> flange) @ T_flange_cam` from a recorded state or a
-read-only gateway `/v1/state`. This script never calls a motion route.
+The wrist camera pose is `T_cell_base @ FK(base -> flange) @ T_flange_cam`.
+With `--gateway` the measured joints are re-read every `--state-every` frames,
+so the wrist extrinsic tracks a moving arm; `--state-json` is a stationary
+snapshot. This script never calls a motion route.
 
 Example on the Orin:
 
@@ -20,6 +21,7 @@ Example on the Orin:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import json
 import math
@@ -43,10 +45,13 @@ from jcheng_perception_core.cell_frame import (  # noqa: E402
 )
 from jcheng_perception_core.servo_observation import (  # noqa: E402
     ServoObservationError,
+    align_long_axis,
     fuse_servo_target,
     load_servo_configs,
+    quaternion_from_yaw,
     top_observation,
     wrist_observation,
+    yaw_from_quaternion,
 )
 from jcheng_perception_core.types import Phase  # noqa: E402
 
@@ -108,6 +113,8 @@ def _state_from_gateway(url, token_file):
                       headers={"authorization": "Bearer " + token})
     with urlopen(request, timeout=5.0) as response:
         payload = json.load(response)
+    if payload.get("fresh") is False:
+        raise RuntimeError("gateway state is stale")
     return ([str(name) for name in payload["joint_names"]],
             [float(value) for value in payload["positions"]])
 
@@ -157,6 +164,9 @@ def main(argv=None) -> int:
     parser.add_argument("--token-file", default=None)
     parser.add_argument("--out", required=True)
     parser.add_argument("--rate-hz", type=float, default=10.0)
+    parser.add_argument("--state-every", type=int, default=1,
+                        help="refresh the measured joints (wrist extrinsic) "
+                             "every N frames; 0 = only at startup")
     parser.add_argument("--duration-s", type=float, default=15.0)
     parser.add_argument("--frames", type=int, default=0,
                         help="stop after N fused targets (0 = duration)")
@@ -230,12 +240,23 @@ def main(argv=None) -> int:
     out_path = Path(args.out)
     interval = 1.0 / max(0.1, args.rate_hz)
     started = time.monotonic()
+    next_tick = started
     count = 0
+    frame_index = 0
     last_target = None
     try:
         top_pipeline.start(top_config)
         wrist_pipeline.start(wrist_config)
         while True:
+            # Deadline pacing: frame processing (segmentation + fusion) is
+            # part of the period, not an addition to it, so a 5 Hz stream
+            # stays at 5 Hz instead of dropping to 3-4 Hz.
+            delay = next_tick - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            next_tick += interval
+            if time.monotonic() - next_tick > interval:
+                next_tick = time.monotonic()  # fell two periods behind
             if args.frames and count >= args.frames:
                 break
             if time.monotonic() - started >= args.duration_s:
@@ -250,6 +271,18 @@ def main(argv=None) -> int:
             if (top_frame is None or wrist_frame is None
                     or wrist_depth_frame is None):
                 continue
+            # The wrist is eye-in-hand: refresh the measured joints so the
+            # cell-frame extrinsic tracks the moving arm. The state is read
+            # after the frames arrive, not once at startup.
+            frame_index += 1
+            if args.state_every and (frame_index - 1) % args.state_every == 0:
+                try:
+                    state = _load_state(args)
+                    top_from_camera, wrist_from_camera, _ = _camera_pose(
+                        args, kin, chain, cell_registry, None, state)
+                except Exception as error:
+                    print("state refresh rejected:", error, flush=True)
+                    continue
             top_color = _decode_color(ob, top_frame)
             wrist_color = _decode_color(ob, wrist_frame)
             wrist_depth = np.frombuffer(
@@ -263,28 +296,17 @@ def main(argv=None) -> int:
             if args.debug_dir:
                 debug = Path(args.debug_dir)
                 debug.mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(debug / "top_{:04d}.png".format(count)),
+                cv2.imwrite(str(debug / "top_{:04d}.png".format(frame_index)),
                             top_color)
-                cv2.imwrite(str(debug / "wrist_{:04d}.png".format(count)),
+                cv2.imwrite(str(debug / "wrist_{:04d}.png".format(frame_index)),
                             wrist_color)
-                np.save(debug / "wrist_depth_{:04d}.npy".format(count),
+                np.save(debug / "wrist_depth_{:04d}.npy".format(frame_index),
                         wrist_depth)
             stamp_ns = int(top_frame.get_timestamp_us()) * 1000
             observations = []
+            wrist_seen = None
             try:
-                observations.append(top_observation(
-                    top_color,
-                    camera_matrix=top_spec.intrinsics,
-                    distortion=top_spec.distortion,
-                    cell_from_camera=top_from_camera,
-                    height_m=args.height_m,
-                    camera_id="top_335l",
-                    capture_ns=stamp_ns,
-                ))
-            except Exception as error:
-                print("top view rejected:", error, flush=True)
-            try:
-                observations.append(wrist_observation(
+                wrist_seen = wrist_observation(
                     wrist_color,
                     wrist_depth,
                     camera_matrix=wrist_spec.intrinsics,
@@ -294,9 +316,48 @@ def main(argv=None) -> int:
                     height_m=args.height_m,
                     camera_id="wrist_305",
                     capture_ns=stamp_ns,
-                ))
+                )
             except Exception as error:
                 print("wrist view rejected:", error, flush=True)
+            # The tray is static: prefer the last accepted target as the top
+            # candidate prior; before the first target, the close-range wrist
+            # view seeds it. Both are cell-frame (x, y) hints.
+            prior = None
+            if last_target is not None:
+                prior = last_target["position"][:2]
+            elif wrist_seen is not None:
+                prior = wrist_seen.position_base[:2]
+            top_seen = None
+            try:
+                top_seen = top_observation(
+                    top_color,
+                    camera_matrix=top_spec.intrinsics,
+                    distortion=top_spec.distortion,
+                    cell_from_camera=top_from_camera,
+                    height_m=args.height_m,
+                    camera_id="top_335l",
+                    capture_ns=stamp_ns,
+                    position_prior=prior,
+                )
+            except Exception as error:
+                print("top view rejected:", error, flush=True)
+            if top_seen is not None and wrist_seen is not None:
+                # The top sees the whole rectangle; use its long axis to
+                # resolve a cropped wrist view's 90 degree ambiguity. This is
+                # the same +/-90 deg choice as the hint path, without paying
+                # for a second wrist observation every frame.
+                hint = yaw_from_quaternion(top_seen.orientation_base)
+                wrist_yaw = yaw_from_quaternion(wrist_seen.orientation_base)
+                aligned = align_long_axis(wrist_yaw, hint)
+                if abs(aligned - wrist_yaw) > 1e-9:
+                    wrist_seen = dataclasses.replace(
+                        wrist_seen,
+                        orientation_base=quaternion_from_yaw(aligned),
+                    )
+            if top_seen is not None:
+                observations.append(top_seen)
+            if wrist_seen is not None:
+                observations.append(wrist_seen)
             if len(observations) < 2 and not args.allow_single_view:
                 print("waiting for both views (single-view disabled)",
                       flush=True)
@@ -352,8 +413,8 @@ def main(argv=None) -> int:
                     target["yaw_deg"],
                     {key: round(value, 2)
                      for key, value in target["weights"].items()}),
+                "at " + target["host_time"],
                 flush=True)
-            time.sleep(max(0.0, interval - 0.02))
     finally:
         for pipeline in (top_pipeline, wrist_pipeline):
             try:

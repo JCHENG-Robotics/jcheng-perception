@@ -43,7 +43,12 @@ Both cameras are opened by serial through the Orbbec SDK; do not use a V4L2
    depth at the four corners, back-project each corner into the wrist camera,
    transform to cell with the live `T_cell_cam`, and fit the centre/yaw. If
    fewer than three corners have depth, fall back to the cell-plane homography
-   and widen the covariance / lower the detection score.
+   and widen the covariance / lower the detection score. The yaw is voted
+   from the straight visible edges on the cell plane: the image-border run is
+   excluded, the 90 deg ambiguity is resolved by the known 86 mm width, and
+   the top view's yaw is used as a hint when both views are fused. A visible
+   band shorter than the width (a cropped close view) therefore keeps the
+   long axis instead of flipping by 90 deg.
 3. Both producers return a `TargetObservation` in the cell frame with a
    diagonal covariance (top ~4 mm xy / 5 mm z; wrist depth-model sigma).
 4. `fuse_observations([top, wrist], Phase.FINE, specs, fusion)` returns the
@@ -60,9 +65,11 @@ Both cameras are opened by serial through the Orbbec SDK; do not use a V4L2
   --out /tmp/servo_target.json --duration-s 15 --rate-hz 10
 ```
 
-- The arm must be stationary; the state is a recorded `joint_names` +
-  `positions` JSON or a read-only gateway `/v1/state` (`--gateway` +
-  `--token-file`). The script never calls a motion route.
+- `--state-json` is a recorded `joint_names` + `positions` snapshot
+  (stationary arm). With `--gateway` + `--token-file` the measured state is
+  re-read every `--state-every` frames (default 1), so the eye-in-hand wrist
+  pose follows a moving arm; a `fresh: false` state is rejected. The script
+  never calls a motion route.
 - Both views are required by default; `--allow-single-view` is a debug
   fallback and is recorded in the target provenance.
 - The target is written atomically to `--out`; the system
@@ -89,6 +96,28 @@ Precondition for the next run: the tray flat, and the wrist camera over the
 same tray with the jaws not occluding it. Evidence:
 [`evidence/servo_fusion_20261202/`](../evidence/servo_fusion_20261202/README.md).
 
+## Live two-view loop 2026-12-02
+
+After the wrist long-axis vote and the live extrinsic landed, one supervised
+two-view SERVO session (operator authorization, clear cell) ran the system
+client at 5 Hz against this producer. Result: **100/100 setpoints COMPLETED**,
+tick interval median **0.1998 s (5.0 Hz)**, safety `MOTION_ACTIVE` throughout,
+final settled error **0.84 mm / 0.16 deg**, clean software stop; final joints
+`j1 -0.0120, j2 1.8291, j3 -1.4031, j4 1.2310, j5 0, j6 0.0357` rad. The
+producer wrote both-view targets (weights top 0.30 / wrist 0.70) during the
+session; a 12 s camera-only check accepted 47/50 frames, and a 5 s window
+measured 25 targets (5 Hz). The producer's average update rate under the
+client was lower (periodic camera stalls); the client held the last target
+between updates. Session evidence is in
+`servo_session/evidence_20261202/two_view_5hz/` in the workspace (client log,
+JSONL, producer log, final state/safety).
+
+A second session with a 6 Hz producer target and no separate `/v1/safety`
+poll reached 65 COMPLETED setpoints, then the gateway rejected one setpoint
+with `STEP_LIMIT 0.052 > 0.050 rad` and the client stopped cleanly. Use
+`--max-joint-step-deg 1.8` (not 2.0) to keep a margin over the 0.05 rad
+gateway limit when the measured state trails the command.
+
 ## Limits / next
 
 - Wrist depth scale and the top/wrist absolute chain gap are unverified; the
@@ -96,6 +125,12 @@ same tray with the jaws not occluding it. Evidence:
 - The top yaw is coarse by construction; the FINE fusion weights favour the
   wrist, but the dry-run must still check the target yaw against the slot/tray
   labels.
-- The live loop is camera-only and expects a stationary arm. A moving-arm
-  wrist pose needs the measured joints at the capture stamp (Phase 2).
-- No hardware servo is claimed; the system Phase 1 is dry-run only.
+- The live loop now follows a moving arm by re-reading the measured joints
+  every frame. The state is read after the colour frames arrive, not
+  interpolated to the exposure stamp, so a fast move leaves a small
+  (sub-tick) extrinsic lag.
+- Position still comes from the four min-area-rect corners; a cropped view
+  biases it towards the visible band even though the yaw vote recovers the
+  axis. The top/wrist cross-view gate and the fused weighting bound that.
+- No hardware servo is claimed by this repository; the system Phase 1 is
+  dry-run only.
