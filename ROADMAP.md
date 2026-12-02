@@ -1,14 +1,16 @@
 # jcheng-perception roadmap
 
-> Status: **v0.1.0** as of 2026-11-30. Synthetic, Pi 5, wrist-data-path,
+> Status: **v0.1.0** as of 2026-12-01. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
 > dual-view tag run are verified; the host/GPU path defaults to Jazzy and the
 > Pi edge stays on Humble. The fixed PiPER X cell frame, TCP, top-camera
 > extrinsic and wrist hand-eye are recorded but only **Partially verified**,
-> and the planar cell-target solver passes its move check. The SAM3 + Qwen
-> advisor client and the domain-42 uplink relay are offline/local-only and not
-> deployed. Repeatable dual-view, multi-pose accuracy and motion integration are
-> not verified.
+> and the planar cell-target solver passes its move check. The top Gemini 335L
+> depth target (2026-12-01) is verified offline and live at 2 Hz, with board
+> and box repeatability recorded; the translucent reagent tray is not
+> measurable in the depth band. The SAM3 + Qwen advisor client and the
+> domain-42 uplink relay are offline/local-only and not deployed. Repeatable
+> dual-view, multi-pose accuracy and motion integration are not verified.
 
 ## Current state
 
@@ -35,6 +37,12 @@
 | Wrist intrinsics and hand-eye | Partially verified (2026-11-30): intrinsics RMS 0.117 px; TSAI 3.12 mm max / 1.28 mm RMS spread, 25.5° measured optical axis | `evidence/calibration_20261130_cell_frame/wrist_intrinsics_result.json`, `handeye_result.json` |
 | TCP offset | Measured 150 mm flange-to-fingertip, **Unverified** (non-URDF gripper) | `config/cell_piper_x.yaml`; `evidence/calibration_20261130_cell_frame/` |
 | Planar cell-target solver (top camera) | Complete, single-board validation (2026-11-30): 1.5 mm vs independent top PnP; static repeatability floor | `scripts/cell_target.py`; `evidence/cell_target_20261130/` |
+| Top Gemini 335L depth target | Verified, offline + live (2026-12-01): board 0.3 mm x / 0.5 deg yaw / 1.1 mm height vs PnP; translucent box 2.3 mm p95 x/y, 0.4 mm height, 2 deg yaw over 10 frames; 0.8446 cell-consistent scale | `scripts/depth_target.py`; `docs/DEPTH_TARGET.md`; `evidence/depth_target_20261201/`; `evidence/depth_board_check_20261201/` |
+| Depth top-face yaw refinement | Complete (2026-12-01): side-wall RANSAC cuts the box yaw std from 2.08 to 0.24 deg; opaque board keeps the seed path | `evidence/depth_topface_20261201/` |
+| Whole-table tray search (seedless) | Complete (2026-12-01): filled-footprint correlation over the rectified cell plane; worst edge RMS 0.74 mm; a 2.40 mm table false positive was rejected | `scripts/box_target.py`; `evidence/box_detector_20261201_live/` |
+| Depth target ROS node | Live on the Orin (2026-12-01): 2.0 Hz, 20 frames, 0.40 deg yaw std, 1661-byte payload on `/perception/cell_target` (domain 42) | `scripts/depth_target_node.py`; `evidence/depth_target_node_20261201/`; `deploy/orin/` |
+| Translucent reagent-tray depth | **Limitation** (2026-12-01): the tray top is transparent in the depth band and the SDK returns the internal compartment grid; the MVE size gate rejects the depth payload and uses the colour known-rectangle path | `docs/DEPTH_TARGET.md`; system `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
+| Seated-tray place-slot measurement | Partially verified (2026-12-01): slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; one seated image; the empty fixture was unchanged at the pixel level ~45 min later | `scripts/slot_target.py`; `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
 | Domain-42 uplink relay (camera copy) | Complete, local Jazzy only (2026-11-30) | `docs/RELAY.md`; 7 config + 3 two-context tests; real Pi/laptop topology Unverified |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
@@ -70,6 +78,12 @@
    cell-target solver needs a fresh board move for an independent sample, and
    the uplink relay needs the real Pi/laptop topology plus a systemd unit
    before it can be called deployed.
+5. **Harden the depth target.** The 2026-12-01 depth path is live at 2 Hz and
+   repeatable on the board and the lidded box, but the translucent reagent tray
+   is not measurable in the depth band and the scale root cause is unknown. Add
+   a contracted `CellTarget` message (the JSON transport is temporary), keep the
+   colour fallback, and validate the node on the real cell before an MVE uses it
+   without an operator.
 
 ## Ore scene understanding track
 
