@@ -76,8 +76,19 @@ unchanged: shadow mode cannot move the arm.
 
 `eval_tracker.py` uses the same class for its offline replay, so
 `evidence/servo_tracker_20261202/stream.jsonl` is the sidecar format the live
-run will produce. The live camera shadow run is pending a hardware session
-authorization; nothing on the robot has been run for this change.
+run will produce.
+
+### Hardware shadow run (2026-12-02)
+
+The first camera-only run on the Orin (`evidence/servo_shadow_20261202/`, 25
+targets, 5 Hz, top view only) exercised the whole path against the real
+sensors and the gateway state. 25/25 targets were measured and valid, none
+coasted. The tray was static: the shadow prediction error was 1 um median /
+6.2 um max at 200 ms, while the estimated speed was 6.7 mm/s median and
+21 mm/s max - measurement noise at/above the 0.015 m/s gate, which is exactly
+why the gate exists. The arm is parked at its zero pose, so the wrist view
+was rejected (1.9-2.9 m footprint) and the run used `--view top
+--allow-single-view`; no arm motion was performed.
 
 ## Offline only
 

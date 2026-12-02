@@ -1,0 +1,58 @@
+{
+  "coasted": 0,
+  "coasting_frames": 0,
+  "created": "2026-12-02",
+  "frames": 25,
+  "limits": [
+    "static tray, no moving target",
+    "top-only, no fused wrist view",
+    "no arm motion"
+  ],
+  "measured": 25,
+  "position_x_m": {
+    "max": 0.21686630511532157,
+    "median": 0.2161063211858757,
+    "n": 25,
+    "p95": 0.21665614991290108
+  },
+  "position_y_m": {
+    "max": 0.11894483519406193,
+    "median": 0.11651796341477592,
+    "n": 25,
+    "p95": 0.11785492536269675
+  },
+  "prediction_interval_s": {
+    "max": 0.200239,
+    "median": 0.200238,
+    "n": 24,
+    "p95": 0.200238
+  },
+  "prediction_mm": {
+    "max": 0.006208358131479235,
+    "median": 0.0009537960184677442,
+    "n": 24,
+    "p95": 0.002616350150760263
+  },
+  "session": "camera-only shadow, top view only",
+  "source_age_s": {
+    "max": 0.0,
+    "median": 0.0,
+    "n": 25,
+    "p95": 0.0
+  },
+  "source_commit": "e63f68d",
+  "speed_mps": {
+    "max": 0.021023983420980948,
+    "median": 0.006738719599986439,
+    "n": 25,
+    "p95": 0.014980389550948514
+  },
+  "valid": 25,
+  "wrist_view": "rejected: arm parked at zero joints, wrist camera not over the cell",
+  "yaw_deg": {
+    "max": 0.5502278677513299,
+    "median": -0.156799022428691,
+    "n": 25,
+    "p95": 0.3653262983392546
+  }
+}
