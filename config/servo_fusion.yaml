@@ -60,7 +60,7 @@ cameras:
     optical_frame: wrist_camera_color_optical_frame
     uplink_topic: /perception/uplink/wrist_305/image_compressed
     detection_topic: /perception/detections/wrist_305
-    depth_scale: 0.001
+    depth_scale: 0.0001
     max_detection_age_ms: 250.0
     pixel_sigma_px: 1.5
     depth_noise_quadratic: 0.005

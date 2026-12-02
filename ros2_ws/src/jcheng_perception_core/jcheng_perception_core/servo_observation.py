@@ -87,25 +87,28 @@ def make_observation(
     )
 
 
-def _tray_mask(color, roi_mask=None):
+def _tray_contours(color, roi_mask=None):
     import cv2
 
     if color is None or color.size == 0:
         raise ServoObservationError("empty colour frame")
     b, g, r = [color[:, :, index].astype(np.int16) for index in range(3)]
-    mask = ((b - r) > 10) & (b >= g - 15) & (b > 110)
+    # The white/translucent tray is bright and only slightly blue (B-R ~15);
+    # the brown/black fixture is darker but much redder (B-R ~50), and the
+    # tan table is bright with B-R ~0. The narrow band excludes both.
+    mask = ((b > 160) & ((b - r) > 8) & ((b - r) < 35)
+            & (b >= g - 10))
     mask = (mask.astype(np.uint8)) * 255
     if roi_mask is not None:
         mask = cv2.bitwise_and(mask, roi_mask)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL,
                                    cv2.CHAIN_APPROX_NONE)
+    contours = [contour for contour in contours
+                if cv2.contourArea(contour) >= 400.0]
     if not contours:
         raise ServoObservationError("no bluish-white tray in the frame")
-    contour = max(contours, key=cv2.contourArea)
-    if cv2.contourArea(contour) < 400.0:
-        raise ServoObservationError("tray mask is too small")
-    return contour
+    return sorted(contours, key=cv2.contourArea, reverse=True)
 
 
 def _rect_pose_from_plane(contour, homography_inverse, *, min_side_m=0.05,
@@ -166,9 +169,22 @@ def top_observation(
     pixels = query[:, :2] / query[:, 2:3]
     roi_mask = np.zeros(image.shape[:2], np.uint8)
     cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
-    contour = _tray_mask(image, roi_mask)
-    center, yaw, sides = _rect_pose_from_plane(
-        contour, np.linalg.inv(homography))
+    best = None
+    last_error = None
+    for candidate in _tray_contours(image, roi_mask):
+        try:
+            center, yaw, sides = _rect_pose_from_plane(
+                candidate, np.linalg.inv(homography))
+        except ServoObservationError as error:
+            last_error = error
+            continue
+        score = abs(sides[0] - 0.128) + abs(sides[1] - 0.086)
+        if best is None or score < best[0]:
+            best = (score, center, yaw)
+    if best is None:
+        raise ServoObservationError(
+            "no plausible top tray footprint ({})".format(last_error))
+    _, center, yaw = best
     position = np.array([center[0], center[1], float(height_m)])
     return make_observation(
         camera_id=camera_id,
@@ -197,6 +213,8 @@ def wrist_observation(
     height_m: float,
     camera_id: str = "wrist_305",
     capture_ns: int = 0,
+    min_depth_m: float = 0.08,
+    max_depth_m: float = 0.60,
 ) -> TargetObservation:
     """Measure the tray top face from the wrist colour+depth frame.
 
@@ -212,7 +230,7 @@ def wrist_observation(
         raise ServoObservationError("empty wrist colour frame")
     if depth is None or depth.size == 0:
         raise ServoObservationError("empty wrist depth frame")
-    contour = _tray_mask(color)
+    contour = _tray_contours(color)[0]
     rect = cv2.minAreaRect(contour)
     box = cv2.boxPoints(rect).astype(np.float64)
     matrix = np.asarray(camera_matrix, dtype=np.float64)
@@ -275,6 +293,10 @@ def wrist_observation(
         yaw = math.atan2(vector[1], vector[0])
         yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
         depth_m = float(np.nanmedian(filled))
+        if not (min_depth_m <= depth_m <= max_depth_m):
+            raise ServoObservationError(
+                "wrist depth {:.3f} m is outside {:.2f}..{:.2f} m".format(
+                    depth_m, min_depth_m, max_depth_m))
         sigma_xy = 0.002 + 0.0015 * depth_m
         sigma_z = 0.002 + 0.01 * depth_m
     position = np.array([center[0], center[1], center[2]])
@@ -315,11 +337,31 @@ def load_servo_configs(path):
 
 def fuse_servo_target(observations: Iterable[TargetObservation], specs,
                       fusion: FusionConfig, *, phase: Phase = Phase.FINE,
-                      frame_seq: int = 0) -> Optional[dict]:
-    """Fuse the views and return a ``servo_target.v1`` payload."""
+                      frame_seq: int = 0,
+                      max_position_disagreement_m: float = 0.03,
+                      max_yaw_disagreement_rad: float = math.radians(15.0)
+                      ) -> Optional[dict]:
+    """Fuse the views and return a ``servo_target.v1`` payload.
+
+    Two views that disagree by more than the tolerance are rejected: a bad
+    wrist pose must not be blended into the servo target.
+    """
     observations = list(observations)
     if not observations:
         return None
+    for first_index, first in enumerate(observations):
+        for second in observations[first_index + 1:]:
+            distance = float(np.linalg.norm(
+                first.position_base - second.position_base))
+            yaw_first = yaw_from_quaternion(first.orientation_base)
+            yaw_second = yaw_from_quaternion(second.orientation_base)
+            yaw_error = abs((yaw_first - yaw_second + math.pi)
+                            % (2.0 * math.pi) - math.pi)
+            if (distance > max_position_disagreement_m
+                    or yaw_error > max_yaw_disagreement_rad):
+                raise ServoObservationError(
+                    "views disagree by {:.3f} m / {:.1f} deg".format(
+                        distance, math.degrees(yaw_error)))
     fused = fuse_observations(observations, phase, specs, fusion)
     if fused is None:
         return None

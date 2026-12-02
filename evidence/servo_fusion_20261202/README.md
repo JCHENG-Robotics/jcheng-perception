@@ -36,6 +36,31 @@ is the physical teach pose, not a command.
 - Fusion therefore fell back to top-only (`weights {top_335l: 1.0}`) under
   `--allow-single-view`; the dual-camera path was not exercised successfully.
 
+## Second bring-up (2026-12-02, after the operator set the tray/arm)
+
+The operator placed the tray flat and moved the arm to an in-envelope teach
+pose: j1 -1.333, j2 44.350, j3 -28.666, j4 46.825, j5 -4.717, j6 11.808 deg,
+`ctrl_mode=2`. Both cameras opened; the SDK reported a **0.1 mm** wrist depth
+unit, so the live CLI now uses the frame's `get_depth_scale()` instead of the
+old 1.0 mm assumption.
+
+- **Top-only** target: cell `(0.3061, 0.2543, 0.017)` m, yaw `-16.07 deg`
+  (`weights {top_335l: 1.0}`). The top candidate selection now ignores the
+  larger keyboard-like blob and picks the 128 x 86 tray footprint.
+- **Wrist-only** target: cell `(0.2704, 0.0086, 0.0614)` m, yaw `-15.08 deg`.
+  The wrist image shows the near black base/fixture rather than the far tray;
+  the z = 61 mm and y = 9 mm do not match the top tray at y = 254 mm.
+- **Both views** are rejected by the new consistency gate: they disagree by
+  about 0.25 m (tolerance 30 mm / 15 deg), so the fused target is refused
+  instead of blending a wrong wrist pose. The dual-camera path is still not
+  achieved; the wrist camera must be over the same tray as the top view.
+
+Fixes in the follow-up: the bright narrow-band tray mask (excludes the brown
+fixture and tan table), the top candidate selection by 128 x 86 size (excludes
+the keyboard), the frame-reported 0.1 mm wrist depth scale, the wrist depth
+window/footprint/cell gates, and the cross-view consistency gate. Still no arm
+motion.
+
 ## Debug artifacts
 
 On the Orin and copied to the operator laptop (`/tmp/servo_debug/`):

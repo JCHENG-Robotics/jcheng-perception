@@ -22,8 +22,11 @@ camera:
   depth_stream: 640x480@30 Y16
   color_stream: 640x480@30 MJPG
   align: D2C_SW (depth registered to the colour pixel grid)
-  depth_scale: 0.001
-  depth_scale_reported_mm: 1.0
+  depth_scale: 0.0001
+  depth_scale_reported_mm: 0.1
+  # The live CLI uses depth_frame.get_depth_scale() from the SDK; this static
+  # value records the expected Gemini 305 0.1 mm raw unit until the cell-plane
+  # check confirms it.
   verification: Unverified
   evidence: evidence/calibration_20261130_cell_frame/README.md
   invalidation_triggers:
