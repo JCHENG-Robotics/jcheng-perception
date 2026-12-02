@@ -63,6 +63,22 @@ is the positive case — 0.2 mm vs 10 mm error at 100 ms — so velocity
 prediction belongs to the 10-20 Hz control tick (50-100 ms), not to
 recovering a lost frame.
 
+## Shadow mode
+
+`scripts/live_fused_target.py --tracker shadow` runs the same `ShadowTracker`
+beside the live fused stream and writes a sidecar JSONL
+(`<out>.tracker.jsonl`, or `--tracker-log`). Each accepted target records the
+prediction made from the previous state *before* the update
+(`prediction_mm`, `prediction_yaw_deg`), the filtered pose/velocity, the
+source age and the coast/valid flags; rejected frames record
+`measured=false` with a reason. The published `servo_target.v1` file is
+unchanged: shadow mode cannot move the arm.
+
+`eval_tracker.py` uses the same class for its offline replay, so
+`evidence/servo_tracker_20261202/stream.jsonl` is the sidecar format the live
+run will produce. The live camera shadow run is pending a hardware session
+authorization; nothing on the robot has been run for this change.
+
 ## Offline only
 
 Everything above is offline. No camera, arm, DDS or motion was used, and no

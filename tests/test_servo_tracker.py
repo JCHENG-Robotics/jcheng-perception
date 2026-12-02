@@ -141,3 +141,53 @@ def test_hold_gate_extrapolates_above_the_speed_threshold():
     predicted = tracker.predict(stamp + int(0.1e9), hold_below_mps=0.05)
     moved = float(np.linalg.norm(predicted.position_m - position))
     assert moved == pytest.approx(math.hypot(0.10, 0.05) * 0.1, abs=0.003)
+
+
+def test_shadow_tracker_records_prediction_before_update():
+    from jcheng_perception_core.servo_tracker import ShadowTracker
+
+    shadow = ShadowTracker(hold_below_mps=0.0)
+    records = []
+    for index in range(6):
+        stamp = int(index * 0.1e9)
+        position = np.array([0.20 + 0.01 * index, 0.12 - 0.005 * index])
+        records.append(shadow.observe(position, 0.1, stamp))
+    last = records[-1]
+    assert last['measured'] is True
+    assert last['valid'] is True
+    assert last['prediction_mm'] < 0.02  # a 10 mm/100 ms step, not held
+    assert last['speed_mps'] == pytest.approx(math.hypot(0.10, 0.05),
+                                              abs=0.02)
+
+
+def test_shadow_tracker_miss_holds_and_reports_age():
+    from jcheng_perception_core.servo_tracker import ShadowTracker
+
+    shadow = ShadowTracker()
+    shadow.observe([0.2, 0.1], 0.0, 0)
+    shadow.observe([0.201, 0.1], 0.0, int(0.1e9))
+    record = shadow.miss(int(0.45e9), 'fusion rejected')
+    assert record['measured'] is False
+    assert record['valid'] is True
+    assert record['coasting'] is True
+    assert record['source_age_s'] == pytest.approx(0.35)
+    assert record['reason'] == 'fusion rejected'
+    assert record['held_position_m'] is not None
+
+
+def test_shadow_tracker_resets_on_a_backwards_stamp():
+    from jcheng_perception_core.servo_tracker import ShadowTracker
+
+    shadow = ShadowTracker()
+    shadow.observe([0.2, 0.1], 0.0, int(1.0e9))
+    record = shadow.observe([0.21, 0.1], 0.0, int(0.5e9))
+    assert record.get('reset') is True
+    assert record['valid'] is True
+    assert np.linalg.norm(record['velocity_mps']) < 1e-9
+
+
+def test_shadow_yaw_error_is_modulo_pi():
+    from jcheng_perception_core.servo_tracker import ShadowTracker
+
+    assert ShadowTracker._yaw_error_deg(0.0, math.pi) == pytest.approx(0.0)
+    assert ShadowTracker._yaw_error_deg(0.0, math.pi / 2.0) == pytest.approx(90.0)

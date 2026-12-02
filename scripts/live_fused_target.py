@@ -53,6 +53,7 @@ from jcheng_perception_core.servo_observation import (  # noqa: E402
     wrist_observation,
     yaw_from_quaternion,
 )
+from jcheng_perception_core.servo_tracker import ShadowTracker  # noqa: E402
 from jcheng_perception_core.types import Phase  # noqa: E402
 
 
@@ -188,6 +189,15 @@ def main(argv=None) -> int:
                         help="save colour/depth frames for bring-up")
     parser.add_argument("--phase", default="FINE",
                         choices=("COARSE", "ACQUIRE", "FINE"))
+    parser.add_argument("--tracker", default="off",
+                        choices=("off", "shadow"),
+                        help="shadow: also run the pose tracker and write a "
+                             "sidecar log; the published target is unchanged")
+    parser.add_argument("--tracker-log", default=None,
+                        help="sidecar JSONL path for --tracker shadow "
+                             "(default: <out>.tracker.jsonl)")
+    parser.add_argument("--tracker-hold-mps", type=float, default=0.015,
+                        help="hold instead of predicting below this speed")
     args = parser.parse_args(argv)
 
     def _terminate(signum, _frame):
@@ -238,6 +248,25 @@ def main(argv=None) -> int:
         640, 480, ob.OBFormat.Y16, 30))
     wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
     out_path = Path(args.out)
+    shadow = None
+    shadow_log = None
+    if args.tracker == "shadow":
+        shadow = ShadowTracker(hold_below_mps=args.tracker_hold_mps)
+        shadow_path = (Path(args.tracker_log).expanduser()
+                       if args.tracker_log else out_path.with_suffix(
+                           out_path.suffix + ".tracker.jsonl"))
+        shadow_log = open(shadow_path, "w", encoding="utf-8")
+
+    def _shadow(record):
+        if shadow_log is None:
+            return
+        shadow_log.write(json.dumps(record, sort_keys=True) + "\n")
+        shadow_log.flush()
+
+    def _shadow_miss(stamp_ns, reason):
+        if shadow is not None:
+            _shadow(shadow.miss(stamp_ns, reason))
+
     interval = 1.0 / max(0.1, args.rate_hz)
     started = time.monotonic()
     next_tick = started
@@ -361,6 +390,7 @@ def main(argv=None) -> int:
             if len(observations) < 2 and not args.allow_single_view:
                 print("waiting for both views (single-view disabled)",
                       flush=True)
+                _shadow_miss(stamp_ns, "single view")
                 continue
             if args.view == "top":
                 observations = [observation for observation in observations
@@ -374,9 +404,11 @@ def main(argv=None) -> int:
                     frame_seq=count)
             except ServoObservationError as error:
                 print("fusion rejected:", error, flush=True)
+                _shadow_miss(stamp_ns, "fusion rejected")
                 continue
             if target is None:
                 print("fusion produced no target", flush=True)
+                _shadow_miss(stamp_ns, "no target")
                 continue
             # The tray is static during a servo session: a large jump in the
             # cell frame is a segmentation outlier, not a moved target. Hold
@@ -391,8 +423,13 @@ def main(argv=None) -> int:
                             and yaw_jump > args.max_target_yaw_jump_deg)):
                     print("target jump rejected: {:.1f} mm / {:.1f} deg".format(
                         jump * 1e3, yaw_jump), flush=True)
+                    _shadow_miss(target.get("stamp_ns", stamp_ns), "jump")
                     continue
             last_target = target
+            if shadow is not None:
+                _shadow(shadow.observe(
+                    target["position"], math.radians(target["yaw_deg"]),
+                    target["stamp_ns"]))
             target["host_time"] = datetime.datetime.now(
                 datetime.timezone.utc).isoformat()
             target["serials"] = {"top": args.top_serial,
@@ -416,6 +453,8 @@ def main(argv=None) -> int:
                 "at " + target["host_time"],
                 flush=True)
     finally:
+        if shadow_log is not None:
+            shadow_log.close()
         for pipeline in (top_pipeline, wrist_pipeline):
             try:
                 pipeline.stop()
