@@ -38,6 +38,10 @@ from std_msgs.msg import String
 from tf2_ros import TransformBroadcaster
 
 from jcheng_perception_core.geometry import quaternion_from_matrix
+from jcheng_perception_core.handeye_qualification import (
+    HandeyeQualificationError,
+    validate_config as validate_handeye_config,
+)
 
 from .wrist_kinematics import (
     forward_kinematics,
@@ -95,6 +99,12 @@ def _load_config(path):
     if not isinstance(config['servo_ids'], dict):
         raise ValueError('servo_ids must map joint names to servo ids')
     config['link4_camera'] = _as_matrix(config['link4_camera'])
+    try:
+        validate_handeye_config(config)
+    except HandeyeQualificationError as exc:
+        raise ValueError(
+            'wrist TF config declares a qualified hand-eye but fails: {}'.format(exc)
+        ) from exc
     config['update_rate_hz'] = rate
     config['center_pulse'] = int(config.get('center_pulse', 500))
     config['radians_per_tick'] = float(config.get('radians_per_tick', 0.0))
