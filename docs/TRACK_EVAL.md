@@ -77,6 +77,18 @@ python3 scripts/auto_label_keypoints.py \
 Cross-session test split: `seg-fit` 7/9 at 0.99 px median, `keypoint` 9/9 at
 6.74 px, `colour-fit` 3/9, `production` 7/9 at 5.25 px (86 px p95).
 
+## ROI-crop result (2026-12-02, second iteration)
+
+A fixed-scale crop dataset (2.5x the tray box, 96-320 px, resized to 640)
+and a crop-trained YOLO11n-pose model were added to test whether the 640
+full-frame limit was resolution. It is not: `keypoint-crop` is 5.01 px median
+/ 19.35 px p95 (train 4.53, val 11.68, test 6.60), slightly worse than the
+full-frame model and twice as slow. On the crop val/test images themselves the
+model is 36.8 / 19.1 crop-pixels off, so the limit is the low-contrast outer
+rim and the 68 training frames, not the object's pixel size. Corner
+regression is a coarse source (seed/tracking) on this object; sub-pixel pose
+still comes from the known-rectangle edge fit.
+
 ## Limits
 
 * The reference is a detector measurement, so the `*-fit` rows measure

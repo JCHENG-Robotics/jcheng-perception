@@ -46,7 +46,8 @@ aggregates.
 | colour-fit | 54/90 | 0.56 | 2.04 | 0.82 | 0.34 | 21.2 |
 | seg-fit | 68/90 | 0.62 | 1.49 | 0.86 | 0.40 | 30.4 |
 | keypoint | 90/90 | 4.64 | 16.18 | - | - | 9.4 |
-| keypoint-fit | 53/90 | 0.66 | 1.78 | 0.74 | 0.31 | 28.9 |
+| keypoint-fit | 53/90 | 0.66 | 1.78 | 0.74 | 0.31 | 29.7 |
+| keypoint-crop | 90/90 | 5.01 | 19.35 | - | - | 20.2 |
 
 ## Findings
 
@@ -72,6 +73,24 @@ aggregates.
 5. **`keypoint-fit` coverage is seed-gated.** The predicted corner yaw is
    often 6–13 deg away from the true edge yaw, so the 6 deg seed bound rejects
    many frames. It does not beat `seg-fit`.
+
+## Second iteration: ROI crops (2026-12-02)
+
+`scripts/build_pose_crops.py` builds a fixed-scale crop dataset (square of
+2.5x the tray box, clamped to 96-320 px, shifted inside the frame, resized to
+640) and `keypoint-crop` runs a two-stage pass: full-frame model box -> crop
+-> crop-trained model. Crop model: YOLO11n-pose, 200 epochs, pose mAP50
+0.925. Result: 5.01 px median / 19.35 px p95, i.e. slightly worse than the
+full-frame model and twice the time (20.2 ms vs 9.5 ms). On the crop val/test
+images the crop model itself is 36.8 / 19.1 crop-pixels off. The pixel-size
+hypothesis is refuted: the limit is the faint outer rim plus 68 training
+frames, and the crop makes the rim blurrier rather than sharper.
+
+Chessboard negatives: both pose models fire on the three chessboard frames,
+but on a translucent rectangular object at the left image border (conf
+0.59-0.65), never on the chessboard. Those frames are not clean negatives for
+the tray class; a genuinely empty-table frame is needed before claiming the
+0 false-positive criterion.
 
 ## Decision point
 

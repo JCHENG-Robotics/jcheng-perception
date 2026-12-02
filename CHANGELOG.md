@@ -32,9 +32,13 @@ their original narrative order.
   yaw median and an 87 deg yaw p95 (90 deg axis flips); the seeded edge fits
   reach 0.56-0.66 px median; the 640 full-frame keypoint model is 100 %
   covered at 9 ms but 4.6 px median and 16 px p95, so the P1 exit criterion
-  (<= 1 px median, <= 2 px p95) is not met. The recommended next step is a
-  fixed-scale ROI crop trained and evaluated on the same labels. No camera,
-  arm or DDS was used; every number is offline and no hardware validation is
+  (<= 1 px median, <= 2 px p95) is not met. A second iteration added a
+  fixed-scale ROI-crop dataset and a crop-trained model (`keypoint-crop`,
+  5.01 px median / 19.35 px p95) and refuted the resolution hypothesis: the
+  limit is the tray's low-contrast outer rim plus 68 training frames, not the
+  object's pixel size. The control target therefore stays seg mask + known-
+  rectangle edge fit; keypoints remain a coarse seed/tracker. No camera, arm
+  or DDS was used; every number is offline and no hardware validation is
   claimed.
 
 - Wrist long-axis vote and live extrinsic (2026-12-02): the wrist yaw is now
