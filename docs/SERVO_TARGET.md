@@ -70,14 +70,24 @@ Both cameras are opened by serial through the Orbbec SDK; do not use a V4L2
 
 ## Live bring-up 2026-12-02
 
-Both cameras opened by serial and the script wrote 32 targets; the top view
-produced `(0.3275, 0.0164, 0.017)` m, yaw `25.1 deg`, while the wrist view
+First attempt: both cameras opened and the script wrote 32 targets; the top
+view produced `(0.3275, 0.0164, 0.017)` m, yaw `25.1 deg`, while the wrist view
 fail-closed (dark frame, gripper jaws in the foreground, tray not in view at
 the teach pose). The tray in the top image was **leaning**, not flat, so the
-top target is not a valid pick pose. Fusion fell back to top-only under
-`--allow-single-view`; the dual-camera path was not exercised. Precondition for
-the next run: tray flat, wrist camera clear of the jaws and seeing the tray.
-Evidence: [`evidence/servo_fusion_20261202/`](../evidence/servo_fusion_20261202/README.md).
+top target is not a valid pick pose.
+
+Second attempt after the operator placed the tray flat and moved the arm to an
+in-envelope teach pose: the top-only target is `(0.3061, 0.2543, 0.017)` m,
+yaw `-16.07 deg`; the wrist-only target is `(0.2704, 0.0086, 0.0614)` m, yaw
+`-15.08 deg` (the wrist sees the near fixture, not the far tray). The new
+cross-view consistency gate rejects the pair (about 0.25 m disagreement), so
+the dual-camera path is still not achieved. The follow-up also uses the SDK's
+reported **0.1 mm** wrist depth unit and a candidate selection that ignores a
+larger keyboard-like blob.
+
+Precondition for the next run: the tray flat, and the wrist camera over the
+same tray with the jaws not occluding it. Evidence:
+[`evidence/servo_fusion_20261202/`](../evidence/servo_fusion_20261202/README.md).
 
 ## Limits / next
 

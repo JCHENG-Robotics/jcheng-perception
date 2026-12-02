@@ -5,10 +5,12 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 from jcheng_perception_core.cell_frame import load_cell_frame, transform_between
 from jcheng_perception_core.known_rectangle import projection_homography
 from jcheng_perception_core.servo_observation import (
+    ServoObservationError,
     fuse_servo_target,
     load_servo_configs,
     make_observation,
@@ -24,8 +26,8 @@ HEIGHT = 0.017
 LENGTH, WIDTH = 0.128, 0.086
 
 
-def _render_rect(camera_matrix, cell_from_camera, center, yaw,
-                 length=LENGTH, width=WIDTH):
+def _draw_rect(image, camera_matrix, cell_from_camera, center, yaw,
+               length=LENGTH, width=WIDTH):
     homography = projection_homography(camera_matrix, cell_from_camera, HEIGHT)
     c, s = math.cos(yaw), math.sin(yaw)
     corners = np.array([
@@ -34,9 +36,15 @@ def _render_rect(camera_matrix, cell_from_camera, center, yaw,
     corners = corners @ np.array([[c, -s], [s, c]]).T + np.asarray(center[:2])
     query = np.column_stack([corners, np.ones(4)]) @ homography.T
     pixels = query[:, :2] / query[:, 2:3]
-    image = np.full((480, 640, 3), (140, 170, 200), np.uint8)
     cv2.fillConvexPoly(image, pixels.astype(np.int32), (245, 235, 230))
     return image
+
+
+def _render_rect(camera_matrix, cell_from_camera, center, yaw,
+                 length=LENGTH, width=WIDTH):
+    image = np.full((480, 640, 3), (140, 170, 200), np.uint8)
+    return _draw_rect(image, camera_matrix, cell_from_camera, center, yaw,
+                      length, width)
 
 
 def test_servo_config_loads_both_roles() -> None:
@@ -98,6 +106,45 @@ def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     observed_yaw = math.atan2(
         observation.orientation_base[2], observation.orientation_base[3]) * 2.0
     assert abs(observed_yaw - yaw) <= math.radians(1.0)
+
+
+def test_top_observation_ignores_a_larger_keyboard_blob() -> None:
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    center = np.array([0.30, 0.05, HEIGHT])
+    yaw = 0.10
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    # A larger white keyboard-like blob must not win over the 128 x 86 tray.
+    _draw_rect(image, spec.intrinsics, cell_from_camera,
+               (0.10, 0.20, HEIGHT), 0.0, 0.30, 0.15)
+    observation = top_observation(
+        image,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        height_m=HEIGHT,
+    )
+    assert np.linalg.norm(observation.position_base - center) <= 0.005
+
+
+def test_fusion_rejects_views_that_disagree() -> None:
+    specs, fusion = load_servo_configs(SERVO_CONFIG)
+    top = make_observation(
+        camera_id="top_335l", role=Role.EXTERNAL,
+        position_m=[0.300, 0.000, HEIGHT], yaw_rad=0.0,
+        sigma_xy_m=0.004, sigma_z_m=0.005, capture_ns=100,
+        frame_id_camera="camera_color_optical_frame",
+    )
+    wrist = make_observation(
+        camera_id="wrist_305", role=Role.WRIST,
+        position_m=[0.500, 0.000, HEIGHT], yaw_rad=0.0,
+        sigma_xy_m=0.002, sigma_z_m=0.003, capture_ns=110,
+        frame_id_camera="wrist_camera_color_optical_frame",
+    )
+    with pytest.raises(ServoObservationError, match="views disagree"):
+        fuse_servo_target([top, wrist], specs, fusion, phase=Phase.FINE)
 
 
 def test_fuse_servo_target_combines_the_views() -> None:

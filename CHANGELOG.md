@@ -8,6 +8,19 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Servo fusion live fixes (2026-12-02): the tray mask is now a bright
+  narrow-band colour test (the brown fixture and tan table no longer pass),
+  the top producer selects the contour whose 128 x 86 footprint fits instead
+  of the largest blob (a keyboard-like blob is rejected), the wrist uses the
+  SDK frame's reported **0.1 mm** depth unit instead of the old 1.0 mm
+  assumption, the wrist gains a depth window/footprint/cell gate, and
+  `fuse_servo_target` rejects two views that disagree by more than 30 mm / 15
+  deg. Live: top-only `(0.3061, 0.2543, 0.017)` m / -16.07 deg; wrist-only
+  `(0.2704, 0.0086, 0.0614)` m / -15.08 deg; the pair is rejected (about
+  0.25 m apart), so the dual-camera path still needs the wrist camera over the
+  same tray. No motion. Evidence updated in
+  `evidence/servo_fusion_20261202/`.
+
 - Dual-camera servo target (2026-12-02): `config/servo_fusion.yaml` registers the
   top Gemini 335L (external) and the left Gemini 305 (wrist) with their
   intrinsics, and `config/cell_piper_x_wrist_depth.yaml` adds the wrist

@@ -41,6 +41,7 @@ from jcheng_perception_core.cell_frame import (  # noqa: E402
     transform_between,
 )
 from jcheng_perception_core.servo_observation import (  # noqa: E402
+    ServoObservationError,
     fuse_servo_target,
     load_servo_configs,
     top_observation,
@@ -159,8 +160,13 @@ def main(argv=None) -> int:
     parser.add_argument("--frames", type=int, default=0,
                         help="stop after N fused targets (0 = duration)")
     parser.add_argument("--height-m", type=float, default=0.017)
-    parser.add_argument("--wrist-depth-scale", type=float, default=0.001)
+    parser.add_argument("--wrist-depth-scale", type=float, default=None,
+                        help="metres per raw depth unit; default uses the "
+                             "SDK frame's reported scale")
     parser.add_argument("--allow-single-view", action="store_true")
+    parser.add_argument("--view", default="both",
+                        choices=("both", "top", "wrist"),
+                        help="debug: use only one view")
     parser.add_argument("--debug-dir", default=None,
                         help="save colour/depth frames for bring-up")
     parser.add_argument("--phase", default="FINE",
@@ -235,6 +241,10 @@ def main(argv=None) -> int:
                 wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
                     wrist_depth_frame.get_height(),
                     wrist_depth_frame.get_width()).copy()
+            reported_mm = float(wrist_depth_frame.get_depth_scale())
+            depth_scale = (args.wrist_depth_scale
+                           if args.wrist_depth_scale is not None
+                           else reported_mm / 1000.0)
             if args.debug_dir:
                 debug = Path(args.debug_dir)
                 debug.mkdir(parents=True, exist_ok=True)
@@ -265,7 +275,7 @@ def main(argv=None) -> int:
                     camera_matrix=wrist_spec.intrinsics,
                     distortion=wrist_spec.distortion,
                     cell_from_camera=wrist_from_camera,
-                    depth_scale_m=args.wrist_depth_scale,
+                    depth_scale_m=depth_scale,
                     height_m=args.height_m,
                     camera_id="wrist_305",
                     capture_ns=stamp_ns,
@@ -276,9 +286,19 @@ def main(argv=None) -> int:
                 print("waiting for both views (single-view disabled)",
                       flush=True)
                 continue
-            target = fuse_servo_target(
-                observations, specs, fusion, phase=phase,
-                frame_seq=count)
+            if args.view == "top":
+                observations = [observation for observation in observations
+                                if observation.camera_id == "top_335l"]
+            elif args.view == "wrist":
+                observations = [observation for observation in observations
+                                if observation.camera_id == "wrist_305"]
+            try:
+                target = fuse_servo_target(
+                    observations, specs, fusion, phase=phase,
+                    frame_seq=count)
+            except ServoObservationError as error:
+                print("fusion rejected:", error, flush=True)
+                continue
             if target is None:
                 print("fusion produced no target", flush=True)
                 continue
@@ -286,7 +306,8 @@ def main(argv=None) -> int:
                 datetime.timezone.utc).isoformat()
             target["serials"] = {"top": args.top_serial,
                                  "wrist": args.wrist_serial}
-            target["wrist_depth_scale_m"] = args.wrist_depth_scale
+            target["wrist_depth_scale_m"] = depth_scale
+            target["wrist_depth_scale_reported_mm"] = reported_mm
             target["wrist_from_camera"] = wrist_from_camera.tolist()
             target["top_from_camera"] = top_from_camera.tolist()
             tmp = out_path.with_suffix(out_path.suffix + ".tmp")
