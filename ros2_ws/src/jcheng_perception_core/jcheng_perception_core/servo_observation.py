@@ -115,11 +115,16 @@ def _rect_pose_from_plane(contour, homography_inverse, *, min_side_m=0.05,
                           max_side_m=0.20):
     import cv2
 
-    rect = cv2.minAreaRect(contour)
+    # Fit the rectangle on the cell plane, not in pixels: the oblique top view
+    # can make the 86 mm width project longer than the 128 mm length, so a
+    # pixel-space min-area rect would pick the wrong axis (a 90 deg yaw error).
+    points = contour.reshape(-1, 2).astype(np.float64)
+    query = np.column_stack(
+        [points, np.ones(len(points))]) @ homography_inverse.T
+    plane = (query[:, :2] / query[:, 2:3]).astype(np.float32)
+    rect = cv2.minAreaRect(plane)
     box = cv2.boxPoints(rect).astype(np.float64)
-    query = np.column_stack([box, np.ones(4)]) @ homography_inverse.T
-    cell = query[:, :2] / query[:, 2:3]
-    sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
+    sides = [float(np.linalg.norm(box[index] - box[(index + 1) % 4]))
              for index in range(4)]
     long_side, short_side = max(sides), min(sides)
     if not (min_side_m <= short_side <= max_side_m
@@ -128,13 +133,68 @@ def _rect_pose_from_plane(contour, homography_inverse, *, min_side_m=0.05,
             "tray footprint {:.1f} x {:.1f} mm is outside the window".format(
                 long_side * 1e3, short_side * 1e3))
     index = int(np.argmax(sides))
-    vector = cell[(index + 1) % 4] - cell[index]
+    vector = box[(index + 1) % 4] - box[index]
     if vector[0] < 0:
         vector = -vector
     yaw = math.atan2(vector[1], vector[0])
     yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
-    center = cell.mean(axis=0)
+    center = np.asarray(rect[0], dtype=np.float64)
     return center, yaw, (long_side, short_side)
+
+
+def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
+                   min_segment_m=0.04, min_support_m=0.08,
+                   max_deviation_deg=10.0):
+    """Estimate the tray's long-axis yaw from the visible partial contour.
+
+    The min-area rectangle of a footprint whose far side is hidden by the
+    gripper (or extended by a side-wall sliver) rotates towards the visible
+    wedge. The tray's straight runs still fix the axis modulo 90 degrees; the
+    longer cell-plane extent selects the long side. Raises
+    :class:`ServoObservationError` when the visible edges are too short or do
+    not agree on one axis.
+    """
+    import cv2
+
+    polygon = cv2.approxPolyDP(contour, float(epsilon_px), True).reshape(-1, 2)
+    query = np.column_stack(
+        [polygon.astype(np.float64),
+         np.ones(len(polygon))]) @ homography_inverse.T
+    plane = query[:, :2] / query[:, 2:3]
+    segments = []
+    for index in range(len(plane)):
+        delta = plane[(index + 1) % len(plane)] - plane[index]
+        length = float(np.linalg.norm(delta))
+        if length >= min_segment_m:
+            segments.append((length, math.atan2(delta[1], delta[0])))
+    if len(segments) < 2:
+        raise ServoObservationError("too few straight tray edges")
+    # Every rectangle edge is parallel to one of the two axes, so directions
+    # vote with four-fold symmetry; the longer runs dominate.
+    weight = sum(length * length for length, _ in segments)
+    cosine = sum(length * length * math.cos(4.0 * angle)
+                 for length, angle in segments)
+    sine = sum(length * length * math.sin(4.0 * angle)
+               for length, angle in segments)
+    axis = math.atan2(sine, cosine) / 4.0
+    points = contour.reshape(-1, 2).astype(np.float64)
+    query = np.column_stack(
+        [points, np.ones(len(points))]) @ homography_inverse.T
+    cell = query[:, :2] / query[:, 2:3]
+    along = cell @ np.array([math.cos(axis), math.sin(axis)])
+    across = cell @ np.array([-math.sin(axis), math.cos(axis)])
+    if across.max() - across.min() > along.max() - along.min():
+        axis += math.pi / 2.0
+    axis = (axis + math.pi / 2.0) % math.pi - math.pi / 2.0
+    limit = math.radians(max_deviation_deg)
+    support = sum(
+        length for length, angle in segments
+        if abs(((angle - axis + math.pi / 4.0) % (math.pi / 2.0))
+               - math.pi / 4.0) <= limit)
+    if support < min_support_m:
+        raise ServoObservationError(
+            "straight tray edges cover only {:.0f} mm".format(support * 1e3))
+    return axis
 
 
 def top_observation(
@@ -180,11 +240,24 @@ def top_observation(
             continue
         score = abs(sides[0] - 0.128) + abs(sides[1] - 0.086)
         if best is None or score < best[0]:
-            best = (score, center, yaw)
+            best = (score, center, yaw, candidate)
     if best is None:
         raise ServoObservationError(
             "no plausible top tray footprint ({})".format(last_error))
-    _, center, yaw = best
+    _, center, yaw, contour = best
+    # The gripper hides the far rim, so the min-area rectangle is biased
+    # towards the visible wedge. When enough straight tray edges survive,
+    # follow their long axis instead (modulo 90 deg, longer extent wins).
+    orientation_sigma = 0.15
+    try:
+        axis_yaw = _tray_axis_yaw(contour, np.linalg.inv(homography))
+        deviation = abs(((axis_yaw - yaw + math.pi / 2.0) % math.pi)
+                        - math.pi / 2.0)
+        if deviation <= math.radians(30.0):
+            yaw = axis_yaw
+            orientation_sigma = 0.06
+    except ServoObservationError:
+        pass
     position = np.array([center[0], center[1], float(height_m)])
     return make_observation(
         camera_id=camera_id,
@@ -198,7 +271,7 @@ def top_observation(
         detection_score=0.8,
         depth_m=float(np.linalg.norm(position - np.asarray(
             cell_from_camera, dtype=np.float64)[:3, 3])),
-        orientation_sigma_rad=0.15,
+        orientation_sigma_rad=orientation_sigma,
     )
 
 
@@ -221,8 +294,9 @@ def wrist_observation(
     The depth is registered to the colour grid (`D2C_SW`). Four min-area-rect
     corners are sampled; if the depth is missing at a corner the cell-plane
     homography at ``height_m`` is used as a fallback and the covariance is
-    widened. The camera pose must already be the live ``T_cell_cam`` from FK +
-    hand-eye.
+    widened. The rectangle yaw itself is fitted on the cell plane, where the
+    pixel-space rect cannot confuse the 128 mm length with the 86 mm width.
+    The camera pose must already be the live ``T_cell_cam`` from FK + hand-eye.
     """
     import cv2
 
@@ -299,6 +373,20 @@ def wrist_observation(
                     depth_m, min_depth_m, max_depth_m))
         sigma_xy = 0.002 + 0.0015 * depth_m
         sigma_z = 0.002 + 0.01 * depth_m
+    # The pixel-space min-area rect is ambiguous under an oblique view: the
+    # short side can project longer, and per-corner depth can flip which side
+    # is longest. Take the yaw from the plane rectangle's long axis instead;
+    # the depth path still supplies the fine position.
+    try:
+        homography = projection_homography(
+            matrix, np.asarray(cell_from_camera, dtype=np.float64),
+            float(height_m))
+        _, plane_yaw, _ = _rect_pose_from_plane(
+            contour, np.linalg.inv(homography),
+            min_side_m=0.04, max_side_m=0.25)
+        yaw = plane_yaw
+    except ServoObservationError:
+        pass
     position = np.array([center[0], center[1], center[2]])
     sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
              for index in range(4)]

@@ -27,16 +27,18 @@ LENGTH, WIDTH = 0.128, 0.086
 
 
 def _draw_rect(image, camera_matrix, cell_from_camera, center, yaw,
-               length=LENGTH, width=WIDTH):
+               length=LENGTH, width=WIDTH, color=(245, 235, 230),
+               offset_x=0.0, offset_y=0.0):
     homography = projection_homography(camera_matrix, cell_from_camera, HEIGHT)
     c, s = math.cos(yaw), math.sin(yaw)
     corners = np.array([
         [-length / 2, -width / 2], [length / 2, -width / 2],
         [length / 2, width / 2], [-length / 2, width / 2]])
-    corners = corners @ np.array([[c, -s], [s, c]]).T + np.asarray(center[:2])
+    corners = corners @ np.array([[c, -s], [s, c]]).T
+    corners += np.asarray(center[:2]) + [offset_x, offset_y]
     query = np.column_stack([corners, np.ones(4)]) @ homography.T
     pixels = query[:, :2] / query[:, 2:3]
-    cv2.fillConvexPoly(image, pixels.astype(np.int32), (245, 235, 230))
+    cv2.fillConvexPoly(image, pixels.astype(np.int32), color)
     return image
 
 
@@ -100,6 +102,36 @@ def test_top_observation_recovers_a_synthetic_plane_rect() -> None:
     assert abs(observed_yaw - yaw) <= math.radians(10.0)
 
 
+def test_top_observation_recovers_yaw_under_a_gripper_occlusion() -> None:
+    """The far rim is hidden and a side-wall sliver extends the colour blob."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    center = np.array([0.30, 0.03, HEIGHT])
+    yaw = math.radians(5.0)
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    # A translucent side-wall sliver along a long edge widens the blob.
+    _draw_rect(image, spec.intrinsics, cell_from_camera, center, yaw,
+               length=LENGTH, width=WIDTH + 0.030, offset_y=0.015,
+               color=(235, 225, 220))
+    # The gripper plate hides the far end of the tray.
+    _draw_rect(image, spec.intrinsics, cell_from_camera, center, yaw,
+               length=0.030, width=WIDTH + 0.010,
+               offset_x=-LENGTH / 2 + 0.012, color=(25, 25, 28))
+    observation = top_observation(
+        image,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        height_m=HEIGHT,
+    )
+    observed_yaw = math.atan2(
+        observation.orientation_base[2], observation.orientation_base[3]) * 2.0
+    assert abs(observed_yaw - yaw) <= math.radians(3.0)
+    assert np.linalg.norm(observation.position_base - center) <= 0.025
+
+
 def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     specs, _ = load_servo_configs(SERVO_CONFIG)
     spec = specs["wrist_305"]
@@ -127,6 +159,35 @@ def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     observed_yaw = math.atan2(
         observation.orientation_base[2], observation.orientation_base[3]) * 2.0
     assert abs(observed_yaw - yaw) <= math.radians(1.0)
+
+
+def test_wrist_observation_yaw_uses_the_cell_plane_on_an_oblique_view() -> None:
+    """A pixel-space rect can swap the tray length and width on an oblique view."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    top = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    center = np.array([0.30, 0.03, HEIGHT])
+    yaw = math.radians(5.0)
+    image = _render_rect(top.intrinsics, cell_from_camera, center, yaw)
+    # A translucent side-wall sliver, as seen from the wrist, widens the blob.
+    _draw_rect(image, top.intrinsics, cell_from_camera, center, yaw,
+               length=LENGTH, width=WIDTH + 0.030, offset_y=0.015,
+               color=(235, 225, 220))
+    depth = np.zeros((480, 640), np.float32)
+    observation = wrist_observation(
+        image,
+        depth,
+        camera_matrix=top.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        depth_scale_m=0.001,
+        height_m=HEIGHT,
+    )
+    observed_yaw = math.atan2(
+        observation.orientation_base[2], observation.orientation_base[3]) * 2.0
+    assert abs(observed_yaw - yaw) <= math.radians(2.0)
+    assert np.linalg.norm(observation.position_base - center) <= 0.03
 
 
 def test_top_observation_ignores_a_larger_keyboard_blob() -> None:
