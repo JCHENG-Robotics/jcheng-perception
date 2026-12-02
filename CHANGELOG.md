@@ -8,6 +8,20 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist long-axis vote and live extrinsic (2026-12-02): the wrist yaw is now
+  voted from the straight visible tray edges on the cell plane, with the
+  frame-border run excluded (a cropped close view previously let the border
+  dominate) and the 90 deg ambiguity resolved by the known 86 mm width or by
+  the top view's yaw. A visible band shorter than the width no longer flips
+  the wrist yaw by 90 deg. The top candidate selection takes an optional
+  cell-frame position prior (last fused target, else the wrist view), so a
+  same-sized white connector/cable cannot win on the nominal footprint alone.
+  `scripts/live_fused_target.py --state-every N` re-reads the measured joints
+  every N frames and recomputes the eye-in-hand wrist pose, so the fusion
+  tracks a moving arm instead of freezing the extrinsic at startup; a stale
+  gateway state is rejected. 16 servo/2 live-script tests; full suite 278
+  passed, 2 skipped; repo gate green. No contract change.
+
 - Clock quality registry (2026-12-02): `jcheng_perception_core/clock_quality.py`
   adds the three clock domains (robot / external-affine / receipt-only), the
   four timestamp quality levels (unknown / receipt-estimated / affine-mapped /
