@@ -68,6 +68,9 @@ from jcheng_perception_core.servo_observation import (  # noqa: E402
 from jcheng_perception_core.track_eval import (  # noqa: E402
     PoseLabel,
     aggregate_scores,
+    crop_side_for,
+    crop_window,
+    map_from_crop,
     score_prediction,
     summarize,
     undistorted_corners,
@@ -89,7 +92,7 @@ SEED_ROI_CELL = (0.05, -0.30, 0.45, 0.30)
 # table edge; 1.5 mm edge RMS is the same gate the whole-table search uses.
 SEED_FIT = dict(max_shift_m=0.030, max_edge_rms_m=0.0015)
 SOURCE_NAMES = ('production', 'colour-fit', 'seg-fit', 'keypoint',
-                'keypoint-fit')
+                'keypoint-fit', 'keypoint-crop')
 
 
 def load_intrinsics(path):
@@ -266,10 +269,17 @@ class SegSource:
 
 
 class KeypointSource:
-    """YOLO-pose 4-keypoint model; corners straight from the network."""
+    """YOLO-pose 4-keypoint model; corners straight from the network.
 
-    def __init__(self, weights, conf, device):
-        """Load the model once."""
+    An optional second model is trained on fixed-scale ROI crops. It is used
+    in a two-stage pass: the full-frame model proposes the tray box, the crop
+    model refines the corners on a 2.5x upsampled square.
+    """
+
+    def __init__(self, weights, conf, device, crop_weights=None,
+                 crop_scale=2.5, crop_min_side=96, crop_max_side=320,
+                 crop_size=640):
+        """Load the model(s) once."""
         try:
             from ultralytics import YOLO
         except ImportError as error:
@@ -278,13 +288,22 @@ class KeypointSource:
             raise RuntimeError('keypoint weights not found: {}'.format(
                 weights))
         self.model = YOLO(weights, task='pose')
+        self.crop_model = None
+        if crop_weights:
+            if not os.path.exists(crop_weights):
+                raise RuntimeError('crop weights not found: {}'.format(
+                    crop_weights))
+            self.crop_model = YOLO(crop_weights, task='pose')
+        self.crop_weights = crop_weights
+        self.crop_scale = float(crop_scale)
+        self.crop_min_side = int(crop_min_side)
+        self.crop_max_side = int(crop_max_side)
+        self.crop_size = int(crop_size)
         self.conf = float(conf)
         self.device = str(device)
 
-    def run(self, image, camera_matrix, distortion):
-        """Return the four corners in the undistorted pixel frame."""
-        import cv2
-
+    def _predict(self, image):
+        """Return ``(keypoints_raw, boxes)`` for the best detection."""
         results = self.model.predict(
             image, imgsz=640, conf=self.conf, device=self.device,
             verbose=False)
@@ -301,6 +320,62 @@ class KeypointSource:
         if len(points) != 4:
             raise ServoObservationError(
                 'expected 4 keypoints, got {}'.format(len(points)))
+        box = None
+        if boxes is not None and boxes.xyxy is not None and len(boxes.xyxy):
+            box = boxes.xyxy[index].cpu().numpy()
+        return points, box
+
+    def run(self, image, camera_matrix, distortion):
+        """Return the four corners in the undistorted pixel frame."""
+        import cv2
+
+        points, _ = self._predict(image)
+        return cv2.undistortPoints(
+            points.reshape(-1, 1, 2), camera_matrix, distortion,
+            P=camera_matrix).reshape(-1, 2)
+
+    def run_crop(self, image, camera_matrix, distortion):
+        """Two-stage full-frame box -> ROI crop -> refined corners.
+
+        Returns the four corners in the undistorted pixel frame. The crop is
+        resized to ``crop_size`` and the model output is mapped back with the
+        same ``crop_window`` the crop dataset used.
+        """
+        import cv2
+
+        if self.crop_model is None:
+            raise ServoObservationError('no crop model')
+        _, box = self._predict(image)
+        if box is None:
+            raise ServoObservationError('no full-frame box')
+        side = crop_side_for(
+            box[2] - box[0], box[3] - box[1], scale=self.crop_scale,
+            min_side_px=self.crop_min_side, max_side_px=self.crop_max_side)
+        window = crop_window(
+            ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0), side,
+            image.shape)
+        x0, y0, side = window
+        crop = image[y0:y0 + side, x0:x0 + side]
+        crop = cv2.resize(crop, (self.crop_size, self.crop_size),
+                          interpolation=cv2.INTER_CUBIC)
+        results = self.crop_model.predict(
+            crop, imgsz=self.crop_size, conf=self.conf, device=self.device,
+            verbose=False)
+        if not results or results[0].keypoints is None:
+            raise ServoObservationError('no crop keypoints')
+        keypoints = results[0].keypoints
+        if keypoints.xy is None or len(keypoints.xy) == 0:
+            raise ServoObservationError('no crop keypoints')
+        boxes = results[0].boxes
+        index = 0
+        if boxes is not None and boxes.conf is not None and len(boxes.conf):
+            index = int(np.argmax(boxes.conf.cpu().numpy()))
+        points = keypoints.xy[index].cpu().numpy()
+        if len(points) != 4:
+            raise ServoObservationError(
+                'expected 4 crop keypoints, got {}'.format(len(points)))
+        points = points * (float(side) / float(self.crop_size))
+        points = map_from_crop(points, window)
         return cv2.undistortPoints(
             points.reshape(-1, 1, 2), camera_matrix, distortion,
             P=camera_matrix).reshape(-1, 2)
@@ -337,6 +412,10 @@ def run_source(name, image, label, camera_matrix, cell_from_camera, context):
         corners = context['keypoint'].run(
             image, camera_matrix, context['distortion'])
         centre, yaw = None, None
+    elif name == 'keypoint-crop':
+        corners = context['keypoint'].run_crop(
+            image, camera_matrix, context['distortion'])
+        centre, yaw = None, None
     elif name == 'keypoint-fit':
         import cv2
 
@@ -370,14 +449,22 @@ def build_context(args, distortion):
                                        args.device, distortion)
         except RuntimeError as error:
             problems['seg-fit'] = str(error)
-    if 'keypoint' in args.sources or 'keypoint-fit' in args.sources:
+    keypoint_names = [name for name in ('keypoint', 'keypoint-fit',
+                                        'keypoint-crop')
+                      if name in args.sources]
+    if keypoint_names:
         try:
-            context['keypoint'] = KeypointSource(args.keypoint_weights,
-                                                 args.conf, args.device)
+            context['keypoint'] = KeypointSource(
+                args.keypoint_weights, args.conf, args.device,
+                crop_weights=(args.keypoint_crop_weights
+                              if 'keypoint-crop' in args.sources else None))
         except RuntimeError as error:
-            for name in ('keypoint', 'keypoint-fit'):
-                if name in args.sources:
-                    problems[name] = str(error)
+            for name in keypoint_names:
+                problems[name] = str(error)
+        else:
+            if 'keypoint-crop' in args.sources and (
+                    context['keypoint'].crop_model is None):
+                problems['keypoint-crop'] = 'crop model did not load'
     return context, problems
 
 
@@ -545,6 +632,13 @@ def main(argv=None):
     parser.add_argument('--keypoint-weights',
                         default='/opt/jcheng/models/tray_pose_20261202/'
                                 'best.pt')
+    parser.add_argument('--keypoint-crop-weights',
+                        default='/opt/jcheng/models/'
+                                'tray_pose_crop_20261202/best.pt')
+    parser.add_argument('--crop-scale', type=float, default=2.5)
+    parser.add_argument('--crop-min-side', type=int, default=96)
+    parser.add_argument('--crop-max-side', type=int, default=320)
+    parser.add_argument('--crop-size', type=int, default=640)
     parser.add_argument('--conf', type=float, default=0.25)
     parser.add_argument('--device', default='0')
     parser.add_argument('--out', required=True)
@@ -660,6 +754,7 @@ def main(argv=None):
         'models': {
             'seg': artifact(args.seg_weights),
             'keypoint': artifact(args.keypoint_weights),
+            'keypoint_crop': artifact(args.keypoint_crop_weights),
         },
     }
     with open(os.path.join(args.out, 'metrics.json'), 'w',
@@ -672,6 +767,8 @@ def main(argv=None):
         'intrinsics': os.path.basename(args.intrinsics),
         'seg_weights': _artifact_text(args.seg_weights),
         'keypoint_weights': _artifact_text(args.keypoint_weights),
+        'keypoint_crop_weights': _artifact_text(
+            args.keypoint_crop_weights),
     }
     write_report(os.path.join(args.out, 'report.md'), summaries,
                  split_summaries, labels, metrics['labels'], args,
