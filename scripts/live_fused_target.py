@@ -164,6 +164,12 @@ def main(argv=None) -> int:
                         help="metres per raw depth unit; default uses the "
                              "SDK frame's reported scale")
     parser.add_argument("--allow-single-view", action="store_true")
+    parser.add_argument("--max-target-jump-mm", type=float, default=0.0,
+                        help="reject a cell-frame target that moves more than "
+                             "this from the last accepted target (0 disables)")
+    parser.add_argument("--max-target-yaw-jump-deg", type=float, default=0.0,
+                        help="reject a target whose long-axis yaw jumps more "
+                             "than this (mod 180); 0 disables")
     parser.add_argument("--view", default="both",
                         choices=("both", "top", "wrist"),
                         help="debug: use only one view")
@@ -219,6 +225,7 @@ def main(argv=None) -> int:
     interval = 1.0 / max(0.1, args.rate_hz)
     started = time.monotonic()
     count = 0
+    last_target = None
     try:
         while True:
             if args.frames and count >= args.frames:
@@ -302,6 +309,21 @@ def main(argv=None) -> int:
             if target is None:
                 print("fusion produced no target", flush=True)
                 continue
+            # The tray is static during a servo session: a large jump in the
+            # cell frame is a segmentation outlier, not a moved target. Hold
+            # the last accepted target instead of feeding it to the client.
+            if last_target is not None and args.max_target_jump_mm > 0.0:
+                jump = math.dist(target["position"], last_target["position"])
+                yaw_jump = abs(
+                    ((target["yaw_deg"] - last_target["yaw_deg"] + 90.0)
+                     % 180.0) - 90.0)
+                if (jump > args.max_target_jump_mm / 1000.0
+                        or (args.max_target_yaw_jump_deg > 0.0
+                            and yaw_jump > args.max_target_yaw_jump_deg)):
+                    print("target jump rejected: {:.1f} mm / {:.1f} deg".format(
+                        jump * 1e3, yaw_jump), flush=True)
+                    continue
+            last_target = target
             target["host_time"] = datetime.datetime.now(
                 datetime.timezone.utc).isoformat()
             target["serials"] = {"top": args.top_serial,
