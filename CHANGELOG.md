@@ -8,6 +8,22 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Offline tray-target benchmark and 4-corner labels (2026-12-02): a
+  quality-gated label builder turns the known-rectangle sweep fits into a
+  YOLO-pose dataset (68 train / 13 val / 9 cross-session test, 640x480), and
+  `scripts/eval_track.py` scores the live colour producer, the colour, seg and
+  keypoint seeded edge fits, and a YOLO11n-pose 4-corner model on the same
+  frames. Scoring is symmetry-invariant in the undistorted top-camera frame.
+  Baseline: with its production cell window the live colour producer covers
+  58/90 frames and, where it succeeds, has a 12.9 px corner median, a 7.2 deg
+  yaw median and an 87 deg yaw p95 (90 deg axis flips); the seeded edge fits
+  reach 0.56-0.66 px median; the 640 full-frame keypoint model is 100 %
+  covered at 9 ms but 4.6 px median and 16 px p95, so the P1 exit criterion
+  (<= 1 px median, <= 2 px p95) is not met. The recommended next step is a
+  fixed-scale ROI crop trained and evaluated on the same labels. No camera,
+  arm or DDS was used; every number is offline and no hardware validation is
+  claimed.
+
 - Wrist long-axis vote and live extrinsic (2026-12-02): the wrist yaw is now
   voted from the straight visible tray edges on the cell plane, with the
   frame-border run excluded (a cropped close view previously let the border
