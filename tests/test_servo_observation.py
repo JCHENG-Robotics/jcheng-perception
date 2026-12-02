@@ -55,6 +55,27 @@ def test_servo_config_loads_both_roles() -> None:
     assert fusion.target_frame == "cell"
 
 
+def test_top_observation_excludes_a_bluish_white_background() -> None:
+    """The top ROI must exclude the desk/monitor background at |y| > 0.15."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    image = _render_rect(
+        spec.intrinsics, cell_from_camera, [0.30, 0.25, HEIGHT], 0.0,
+        length=0.22, width=0.12)
+    _draw_rect(
+        image, spec.intrinsics, cell_from_camera, [0.30, 0.00, HEIGHT], 0.0)
+    observation = top_observation(
+        image,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        height_m=HEIGHT,
+    )
+    assert observation.position_base[1] < 0.05
+
+
 def test_top_observation_recovers_a_synthetic_plane_rect() -> None:
     specs, _ = load_servo_configs(SERVO_CONFIG)
     spec = specs["top_335l"]
