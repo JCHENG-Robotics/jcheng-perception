@@ -8,6 +8,15 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Moving-target camera shadow (2026-12-02): a 30 s top-only run at 10 Hz
+  caught a hand-moved tray (speed 69.6 mm/s median, 144 p95, 236 max). The
+  shadow prediction error at 100 ms was 0.015 mm median / 0.031 p95 /
+  0.064 max, versus ~7 mm for a zero-order hold at the same speed; 290/294
+  frames were measured, the 4 misses were coasted and bridged, and all 294
+  were valid. This is consistency against the next measurement, not an
+  independent pose-accuracy claim; no in-motion frame was saved and the fused
+  wrist view was not exercised. Camera-only: no arm motion.
+
 - Servo tracker and a 2x faster edge fit (2026-12-02): `servo_tracker.py`
   adds a timestamped constant-velocity Kalman filter over the tray pose
   `[x, y, yaw, vx, vy, omega]`, with yaw handled modulo pi, speed-gated

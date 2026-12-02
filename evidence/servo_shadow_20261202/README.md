@@ -50,6 +50,16 @@ the top measurement; the fused target is top-only (`weights: top_335l 1.0`).
   which sits at/above the 0.015 m/s hold gate. That is the evidence for the
   speed gate: without it the filter would extrapolate measurement jitter.
 
+## Moving-target follow-up (10 Hz)
+
+A second camera-only run (30 s, 10 Hz, top-only) caught a person hand-moving
+the tray: speed 69.6 mm/s median / 144 p95 / 236 max. The shadow prediction
+error at 100 ms was 0.015 mm median / 0.031 p95 / 0.064 max; a zero-order
+hold at the same speed would be ~7 mm. 290/294 frames measured, 4 coasted and
+bridged, all valid. See `moving_10hz/`. It is moving-target consistency data,
+not an independent pose-accuracy run (the reference is the next measurement,
+and no in-motion frame was saved).
+
 ## Limits
 
 * Static tray only; no moving-target run was possible without an operator
