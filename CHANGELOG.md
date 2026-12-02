@@ -8,6 +8,10 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Jazzy-only baseline (2026-12-02): the `ros-build-humble-edge` CI job is
+  retired and the supported build path is Jazzy. The Pi 5 Humble vendor
+  container is frozen and no longer CI-gated; it must be rebuilt on Jazzy
+  before any new edge deployment. No package code changed.
 - Clock quality registry (2026-12-02): `jcheng_perception_core/clock_quality.py`
   adds the three clock domains (robot / external-affine / receipt-only), the
   four timestamp quality levels (unknown / receipt-estimated / affine-mapped /

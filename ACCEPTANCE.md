@@ -44,7 +44,7 @@
 | Seated-tray place slot | `scripts/slot_target.py` on the seated-tray capture | L5 (single seated image) | **partially verified** — slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; the empty fixture was unchanged at the pixel level ~45 min later | `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
-| ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
+| ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | historical pass (4 packages, 27.1 s); the Humble CI job was retired 2026-12-02 and the Pi edge is frozen | `docs/HARDWARE_BRINGUP.md` |
 | Synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass | 10 Hz, match 99%+ |
 | Pi 5 ARM64 build | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s) | `docs/HARDWARE_BRINGUP.md` |
 | Pi 5 synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass (6.2/6.3 Hz, 99.4%, 48 ms) | `docs/HARDWARE_BRINGUP.md` |
