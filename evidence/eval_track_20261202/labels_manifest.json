@@ -1,0 +1,49 @@
+{
+  "base_commit": "7108efe",
+  "counts": {
+    "test": 9,
+    "train": 68,
+    "val": 13
+  },
+  "dataset": "tray_pose_20261202",
+  "frames": "168 sweep frames (45 s at 4 fps, operator-moved tray) + 9 cross-session frames",
+  "gates": {
+    "max_edge_rms_mm": 2.0,
+    "max_reproj_px": 1.5,
+    "min_edge_rms_mm": 0.0,
+    "min_inliers": 30,
+    "min_white_fraction": 0.5
+  },
+  "label_source": "known-rectangle search/seed fit; labels are detector measurements, not human clicks",
+  "labels_sha256": "b630826fdde5fb63117d9f546340f8d6f037e9428e9e6b1d6b6dfbd8bcb36896",
+  "model": {
+    "architecture": "yolo11n-pose",
+    "batch": 8,
+    "epochs": 150,
+    "fliplr": 0.0,
+    "imgsz": 640,
+    "seed": 0,
+    "validation": {
+      "box_mAP50": 0.995,
+      "pose_mAP50": 0.913,
+      "pose_mAP50_95": 0.806
+    },
+    "weights_sha256": "a3cbbde8b68722b3dd82a1bc240d7051d8c645b49a0a61a49b6fa485f6ee5149"
+  },
+  "skipped": {
+    "no detection": 49,
+    "tray": 38
+  },
+  "split_index": 120,
+  "test_names": [
+    "20261201_tray_prior",
+    "20261201_tray_reagent",
+    "20261201_tray_retry",
+    "20261201_tray_retry2",
+    "check_after_sag",
+    "check_frame",
+    "check_motion",
+    "check_tray_upright",
+    "yolo_session_start_1201"
+  ]
+}
