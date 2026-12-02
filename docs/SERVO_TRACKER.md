@@ -90,6 +90,15 @@ why the gate exists. The arm is parked at its zero pose, so the wrist view
 was rejected (1.9-2.9 m footprint) and the run used `--view top
 --allow-single-view`; no arm motion was performed.
 
+A second run at 10 Hz (30 s) caught a hand-moved tray: speed 69.6 mm/s
+median / 144 p95 / 236 max, and the shadow prediction error at 100 ms was
+**0.015 mm median / 0.031 p95 / 0.064 max**. A zero-order hold at 70 mm/s
+over 100 ms is ~7 mm, so the predictor removes the 100 ms lag by more than
+two orders of magnitude on this stream. 290/294 frames were measured; the 4
+misses were coasted and bridged, and all 294 were valid. This is consistency
+against the next measurement, not an independent pose-accuracy claim, and no
+in-motion frame was saved (the next moving run adds `--debug-dir`).
+
 ## Offline only
 
 Everything above is offline. No camera, arm, DDS or motion was used, and no
