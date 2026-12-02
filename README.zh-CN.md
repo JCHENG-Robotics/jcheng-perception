@@ -312,6 +312,7 @@ systemd unit。
 - [固定单元世界系](docs/CELL_FRAME.md)
 - [深度目标测量（Gemini 335L）](docs/DEPTH_TARGET.md)
 - [坐好的托盘位姿测量（放置槽）](docs/SLOT_TARGET.md)
+- [双相机伺服目标](docs/SERVO_TARGET.md)
 - [故障模式](docs/FAILURE_MODES.md)
 - [实机接入记录](docs/HARDWARE_BRINGUP.md)
 - [验证证据](docs/EVIDENCE.md)

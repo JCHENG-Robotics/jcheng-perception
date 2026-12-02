@@ -8,6 +8,23 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Dual-camera servo target (2026-12-02): `config/servo_fusion.yaml` registers the
+  top Gemini 335L (external) and the left Gemini 305 (wrist) with their
+  intrinsics, and `config/cell_piper_x_wrist_depth.yaml` adds the wrist
+  registered-depth source (`D2C_SW`, serial `CV2F861000LH`; scale Unverified).
+  `jcheng_perception_core.servo_observation` produces cell-frame
+  `TargetObservation`s from a top colour frame (plane homography) and a wrist
+  colour+depth frame (depth back-projection with a plane fallback), and
+  `scripts/live_fused_target.py` opens both cameras by serial, reads a
+  stationary state/read-only gateway state, fuses with `fuse_observations` and
+  writes a `servo_target.v1` JSON for the system dry-run. Status: **Partially
+  verified** (synthetic geometry/fusion tests; live wrist depth scale and the
+  top/wrist chain gap are unverified). Camera-only; no arm motion. A live
+  bring-up opened both serials and wrote top-only targets, but the tray was
+  leaning and the wrist camera did not see it at the teach pose; the
+  dual-camera path remains unexercised. Evidence:
+  `evidence/servo_fusion_20261202/`. Docs: `docs/SERVO_TARGET.md`.
+
 - Place-slot measurement from a seated tray (2026-12-01): `scripts/slot_target.py`
   fits the near black rim at 4.8 mm and the seated tray's long/far top-face
   edges at 17 mm, then applies the known 128 x 86 mm pocket. The 2026-12-01

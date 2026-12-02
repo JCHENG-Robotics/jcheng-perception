@@ -1,0 +1,32 @@
+# Registered wrist depth source for the PiPER X cell (left Gemini 305).
+#
+# This is a source profile, not a transform edge: the wrist camera pose is the
+# live T_cell_cam = T_cell_base @ FK(base -> flange) @ T_flange_cam from the
+# measured joints and the hand-eye matrix in config/cell_piper_x.yaml. The
+# depth stream is registered to the colour pixel grid and is scaled by
+# camera.depth_scale before it is treated as metres.
+#
+# Status: Unverified. The SDK reports a 1.0 mm depth unit; the top 335L needed
+# a cell-consistent multiplier because its SDK unit read long. The wrist scale
+# must be checked against the cell plane or a known board before the fused
+# position is treated as metric. The top and wrist absolute chains also differ
+# by (28, 11, 41) mm at the 2026-11-30 board; fusion is a local correction,
+# not a metrology claim.
+schema: jcheng.perception.depth_source.v1
+id: wrist_depth_piper_x_20261202
+frame: wrist_camera_color_optical_frame
+camera:
+  sensor: Orbbec Gemini 305
+  serial: CV2F861000LH
+  sdk: pyorbbecsdk2 2.0.18 / Orbbec SDK 2.7.6
+  depth_stream: 640x480@30 Y16
+  color_stream: 640x480@30 MJPG
+  align: D2C_SW (depth registered to the colour pixel grid)
+  depth_scale: 0.001
+  depth_scale_reported_mm: 1.0
+  verification: Unverified
+  evidence: evidence/calibration_20261130_cell_frame/README.md
+  invalidation_triggers:
+    - The wrist bracket, the camera mount or the hand-eye is changed.
+    - The depth stream profile, alignment mode or SDK/firmware changes.
+    - The cell plane/board check disagrees by more than 5 mm.

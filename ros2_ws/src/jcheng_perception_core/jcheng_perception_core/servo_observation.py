@@ -1,0 +1,357 @@
+"""Dual-camera servo observations and fusion (top Gemini 335L + wrist 305).
+
+The top camera is registered into the cell frame; the wrist camera is an
+eye-in-hand tool (`T_cell_cam = T_cell_base @ FK(base -> flange) @
+T_flange_cam`). Both producers return a `TargetObservation` in the cell frame
+and are combined with the existing distance/role weighted `fuse_observations`.
+
+This module is ROS-free. The image helpers use OpenCV and are exercised with
+synthetic frames in `tests/test_servo_observation.py`; the live capture loop is
+`scripts/live_fused_target.py`.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+from typing import Iterable, Optional
+
+import numpy as np
+
+from .config import FusionConfig, load_camera_specs, load_fusion_config
+from .known_rectangle import projection_homography
+from .types import Phase, Role, TargetObservation
+from .weighting import fuse_observations
+
+SERVO_TARGET_SCHEMA = "jcheng.perception.servo_target.v1"
+TRAY_LABEL = "tray"
+
+
+class ServoObservationError(RuntimeError):
+    """A view did not produce a plausible tray observation."""
+
+
+def quaternion_from_yaw(yaw_rad: float) -> np.ndarray:
+    """Return the yaw-only quaternion ``(x, y, z, w)``."""
+    return np.array([0.0, 0.0, math.sin(yaw_rad / 2.0),
+                     math.cos(yaw_rad / 2.0)])
+
+
+def yaw_from_quaternion(quaternion) -> float:
+    """Return the yaw of a quaternion ``(x, y, z, w)``."""
+    x, y, z, w = np.asarray(quaternion, dtype=np.float64).reshape(4)
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def make_observation(
+    *,
+    camera_id: str,
+    role: Role,
+    position_m,
+    yaw_rad: float,
+    sigma_xy_m: float,
+    sigma_z_m: float,
+    capture_ns: int,
+    frame_id_camera: str,
+    detection_score: float = 0.9,
+    depth_m: float = 0.5,
+    occlusion_ratio: float = 0.0,
+    received_ns: Optional[int] = None,
+    orientation_sigma_rad: float = 0.02,
+) -> TargetObservation:
+    """Build one cell-frame observation with a diagonal covariance."""
+    position = np.asarray(position_m, dtype=np.float64).reshape(3)
+    if not np.all(np.isfinite(position)):
+        raise ServoObservationError("observation position is not finite")
+    covariance = np.diag([max(sigma_xy_m, 1e-4) ** 2,
+                          max(sigma_xy_m, 1e-4) ** 2,
+                          max(sigma_z_m, 1e-4) ** 2])
+    return TargetObservation(
+        camera_id=str(camera_id),
+        role=role,
+        label=TRAY_LABEL,
+        class_id=0,
+        capture_ns=int(capture_ns),
+        received_ns=int(received_ns if received_ns is not None else capture_ns),
+        frame_seq=0,
+        frame_id_camera=str(frame_id_camera),
+        detection_score=float(detection_score),
+        keypoint_score=0.0,
+        position_base=position,
+        covariance_base=covariance,
+        depth_m=float(depth_m),
+        valid_depth_fraction=1.0,
+        occlusion_ratio=float(occlusion_ratio),
+        orientation_base=quaternion_from_yaw(float(yaw_rad)),
+        orientation_sigma_rad=float(orientation_sigma_rad),
+    )
+
+
+def _tray_mask(color, roi_mask=None):
+    import cv2
+
+    if color is None or color.size == 0:
+        raise ServoObservationError("empty colour frame")
+    b, g, r = [color[:, :, index].astype(np.int16) for index in range(3)]
+    mask = ((b - r) > 10) & (b >= g - 15) & (b > 110)
+    mask = (mask.astype(np.uint8)) * 255
+    if roi_mask is not None:
+        mask = cv2.bitwise_and(mask, roi_mask)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL,
+                                   cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        raise ServoObservationError("no bluish-white tray in the frame")
+    contour = max(contours, key=cv2.contourArea)
+    if cv2.contourArea(contour) < 400.0:
+        raise ServoObservationError("tray mask is too small")
+    return contour
+
+
+def _rect_pose_from_plane(contour, homography_inverse, *, min_side_m=0.05,
+                          max_side_m=0.20):
+    import cv2
+
+    rect = cv2.minAreaRect(contour)
+    box = cv2.boxPoints(rect).astype(np.float64)
+    query = np.column_stack([box, np.ones(4)]) @ homography_inverse.T
+    cell = query[:, :2] / query[:, 2:3]
+    sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
+             for index in range(4)]
+    long_side, short_side = max(sides), min(sides)
+    if not (min_side_m <= short_side <= max_side_m
+            and min_side_m <= long_side <= max_side_m):
+        raise ServoObservationError(
+            "tray footprint {:.1f} x {:.1f} mm is outside the window".format(
+                long_side * 1e3, short_side * 1e3))
+    index = int(np.argmax(sides))
+    vector = cell[(index + 1) % 4] - cell[index]
+    if vector[0] < 0:
+        vector = -vector
+    yaw = math.atan2(vector[1], vector[0])
+    yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
+    center = cell.mean(axis=0)
+    return center, yaw, (long_side, short_side)
+
+
+def top_observation(
+    color,
+    *,
+    camera_matrix,
+    distortion,
+    cell_from_camera,
+    height_m: float,
+    camera_id: str = "top_335l",
+    capture_ns: int = 0,
+    roi_cell=(0.05, -0.30, 0.45, 0.30),
+) -> TargetObservation:
+    """Measure the tray top face in the cell frame from the top colour frame.
+
+    The target is the flat tray top at ``height_m``; the top view is the coarse
+    producer, so its covariance is wider than the wrist's. ``roi_cell`` is the
+    cell working window (x0, y0, x1, y1) that excludes the background/floor.
+    """
+    import cv2
+
+    if color is None or color.size == 0:
+        raise ServoObservationError("empty top colour frame")
+    image = cv2.undistort(color, np.asarray(camera_matrix, dtype=np.float64),
+                          np.asarray(distortion, dtype=np.float64).reshape(1, -1))
+    homography = projection_homography(
+        np.asarray(camera_matrix, dtype=np.float64),
+        np.asarray(cell_from_camera, dtype=np.float64), float(height_m))
+    x0, y0, x1, y1 = roi_cell
+    window = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    query = np.column_stack([window, np.ones(4)]) @ homography.T
+    pixels = query[:, :2] / query[:, 2:3]
+    roi_mask = np.zeros(image.shape[:2], np.uint8)
+    cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
+    contour = _tray_mask(image, roi_mask)
+    center, yaw, sides = _rect_pose_from_plane(
+        contour, np.linalg.inv(homography))
+    position = np.array([center[0], center[1], float(height_m)])
+    return make_observation(
+        camera_id=camera_id,
+        role=Role.EXTERNAL,
+        position_m=position,
+        yaw_rad=yaw,
+        sigma_xy_m=0.004,
+        sigma_z_m=0.005,
+        capture_ns=capture_ns,
+        frame_id_camera="camera_color_optical_frame",
+        detection_score=0.8,
+        depth_m=float(np.linalg.norm(position - np.asarray(
+            cell_from_camera, dtype=np.float64)[:3, 3])),
+        orientation_sigma_rad=0.15,
+    )
+
+
+def wrist_observation(
+    color,
+    depth,
+    *,
+    camera_matrix,
+    distortion,
+    cell_from_camera,
+    depth_scale_m: float,
+    height_m: float,
+    camera_id: str = "wrist_305",
+    capture_ns: int = 0,
+) -> TargetObservation:
+    """Measure the tray top face from the wrist colour+depth frame.
+
+    The depth is registered to the colour grid (`D2C_SW`). Four min-area-rect
+    corners are sampled; if the depth is missing at a corner the cell-plane
+    homography at ``height_m`` is used as a fallback and the covariance is
+    widened. The camera pose must already be the live ``T_cell_cam`` from FK +
+    hand-eye.
+    """
+    import cv2
+
+    if color is None or color.size == 0:
+        raise ServoObservationError("empty wrist colour frame")
+    if depth is None or depth.size == 0:
+        raise ServoObservationError("empty wrist depth frame")
+    contour = _tray_mask(color)
+    rect = cv2.minAreaRect(contour)
+    box = cv2.boxPoints(rect).astype(np.float64)
+    matrix = np.asarray(camera_matrix, dtype=np.float64)
+    distortion = np.asarray(distortion, dtype=np.float64).reshape(1, -1)
+    # The depth is aligned to the raw colour grid; undistort the sample
+    # coordinates with the same distortion model instead of warping the depth.
+    points = cv2.undistortPoints(
+        box.reshape(-1, 1, 2), matrix, distortion).reshape(-1, 2)
+    scaled = np.column_stack([points, np.ones(len(points))]) @ matrix.T
+    pixels = scaled[:, :2]
+
+    heights = []
+    for u, v in pixels:
+        x = int(round(u))
+        y = int(round(v))
+        patch = depth[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
+        valid = patch[np.isfinite(patch) & (patch > 0)]
+        heights.append(float(np.median(valid)) * depth_scale_m
+                       if valid.size else float('nan'))
+    valid_count = sum(1 for value in heights if math.isfinite(value))
+    fallback = valid_count < 3
+    if fallback:
+        homography = projection_homography(matrix, np.asarray(
+            cell_from_camera, dtype=np.float64), float(height_m))
+        query = np.column_stack([box, np.ones(4)]) @ np.linalg.inv(
+            homography).T
+        cell = query[:, :2] / query[:, 2:3]
+        center = cell.mean(axis=0)
+        center = np.array([center[0], center[1], float(height_m)])
+        sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
+                 for index in range(4)]
+        index = int(np.argmax(sides))
+        vector = cell[(index + 1) % 4] - cell[index]
+        yaw = math.atan2(vector[1], vector[0])
+        sigma_xy = 0.006
+        sigma_z = 0.006
+        depth_m = float(np.linalg.norm(
+            center - np.asarray(cell_from_camera, dtype=np.float64)[:3, 3]))
+    else:
+        # Replace missing corners with the mean valid depth.
+        filled = [value if math.isfinite(value)
+                  else float(np.nanmean(heights)) for value in heights]
+        camera_points = []
+        for (u, v), z in zip(pixels, filled):
+            camera_points.append([
+                (u - matrix[0, 2]) * z / matrix[0, 0],
+                (v - matrix[1, 2]) * z / matrix[1, 1],
+                z,
+            ])
+        camera_points = np.asarray(camera_points, dtype=np.float64)
+        transform = np.asarray(cell_from_camera, dtype=np.float64)
+        cell = (camera_points @ transform[:3, :3].T) + transform[:3, 3]
+        center = cell.mean(axis=0)
+        sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
+                 for index in range(4)]
+        index = int(np.argmax(sides))
+        vector = cell[(index + 1) % 4] - cell[index]
+        if vector[0] < 0:
+            vector = -vector
+        yaw = math.atan2(vector[1], vector[0])
+        yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
+        depth_m = float(np.nanmedian(filled))
+        sigma_xy = 0.002 + 0.0015 * depth_m
+        sigma_z = 0.002 + 0.01 * depth_m
+    position = np.array([center[0], center[1], center[2]])
+    sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
+             for index in range(4)]
+    if not (0.04 <= min(sides) <= 0.22 and 0.04 <= max(sides) <= 0.25):
+        raise ServoObservationError(
+            "wrist footprint {:.1f} x {:.1f} mm is outside the window".format(
+                max(sides) * 1e3, min(sides) * 1e3))
+    if not (-0.05 <= position[0] <= 0.60
+            and -0.40 <= position[1] <= 0.40
+            and -0.05 <= position[2] <= 0.50):
+        raise ServoObservationError(
+            "wrist target ({:.3f}, {:.3f}, {:.3f}) is outside the cell "
+            "window".format(*position))
+    return make_observation(
+        camera_id=camera_id,
+        role=Role.WRIST,
+        position_m=position,
+        yaw_rad=yaw,
+        sigma_xy_m=sigma_xy,
+        sigma_z_m=sigma_z,
+        capture_ns=capture_ns,
+        frame_id_camera="wrist_camera_color_optical_frame",
+        detection_score=0.6 if fallback else 0.9,
+        depth_m=depth_m,
+        occlusion_ratio=0.0 if not fallback else 0.4,
+        orientation_sigma_rad=0.03,
+    )
+
+
+def load_servo_configs(path):
+    """Load one YAML with a ``cameras`` mapping plus flat fusion keys."""
+    specs = load_camera_specs(path)
+    fusion = load_fusion_config(path)
+    return specs, fusion
+
+
+def fuse_servo_target(observations: Iterable[TargetObservation], specs,
+                      fusion: FusionConfig, *, phase: Phase = Phase.FINE,
+                      frame_seq: int = 0) -> Optional[dict]:
+    """Fuse the views and return a ``servo_target.v1`` payload."""
+    observations = list(observations)
+    if not observations:
+        return None
+    fused = fuse_observations(observations, phase, specs, fusion)
+    if fused is None:
+        return None
+    if fused.orientation_base is None:
+        yaw = 0.0
+    else:
+        yaw = yaw_from_quaternion(fused.orientation_base)
+    return {
+        "schema": SERVO_TARGET_SCHEMA,
+        "frame": fusion.target_frame,
+        "position": [float(value) for value in fused.position_base],
+        "yaw_deg": math.degrees(yaw),
+        "covariance": [[float(value) for value in row]
+                       for row in fused.covariance_base],
+        "confidence": float(fused.confidence),
+        "weights": {key: float(value) for key, value in fused.weights.items()},
+        "sources": list(fused.sources),
+        "depths": {key: float(value) for key, value in fused.depths.items()},
+        "stamp_ns": int(fused.stamp_ns),
+        "phase": phase.name,
+        "frame_seq": int(frame_seq),
+        "observations": [
+            {
+                "camera_id": observation.camera_id,
+                "role": observation.role.value,
+                "position": [float(value)
+                             for value in observation.position_base],
+                "yaw_deg": math.degrees(yaw_from_quaternion(
+                    observation.orientation_base)),
+                "detection_score": float(observation.detection_score),
+                "depth_m": float(observation.depth_m),
+            }
+            for observation in observations
+        ],
+    }

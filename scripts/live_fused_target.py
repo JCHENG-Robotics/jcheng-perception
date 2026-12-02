@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""Live dual-camera fused servo target (camera only, no arm motion).
+
+Opens the top Gemini 335L and the left wrist Gemini 305 by serial through the
+Orbbec SDK, measures the tray top in each view, fuses the two cell-frame
+observations with the distance/role weighting, and writes a
+`servo_target.v1` JSON for `deploy/piper-cell/servo_mve.py`.
+
+The arm must be stationary; the wrist camera pose is
+`T_cell_base @ FK(base -> flange) @ T_flange_cam` from a recorded state or a
+read-only gateway `/v1/state`. This script never calls a motion route.
+
+Example on the Orin:
+
+    ~/venvs/orbbec/bin/python scripts/live_fused_target.py \
+      --state-json /tmp/state.json \
+      --out /tmp/servo_target.json --duration-s 10
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import math
+import os
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+import cv2
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / "ros2_ws" / "src" / "jcheng_perception_core"
+if str(CORE) not in sys.path:
+    sys.path.insert(0, str(CORE))
+
+from jcheng_perception_core.cell_frame import (  # noqa: E402
+    load_cell_frame,
+    transform_between,
+)
+from jcheng_perception_core.servo_observation import (  # noqa: E402
+    fuse_servo_target,
+    load_servo_configs,
+    top_observation,
+    wrist_observation,
+)
+from jcheng_perception_core.types import Phase  # noqa: E402
+
+
+def _load_sdk():
+    try:
+        import pyorbbecsdk  # noqa: F401
+    except ImportError as error:
+        raise SystemExit(
+            "pyorbbecsdk is not importable ({}); run on the Orin in the "
+            "Orbbec venv".format(error))
+    return sys.modules["pyorbbecsdk"]
+
+
+def _serial(device):
+    return device.get_device_info().get_serial_number()
+
+
+def _open(ob, serial):
+    context = ob.Context()
+    devices = context.query_devices()
+    for index in range(devices.get_count()):
+        device = devices.get_device_by_index(index)
+        if _serial(device) == serial:
+            return device
+    present = [_serial(devices.get_device_by_index(index))
+               for index in range(devices.get_count())]
+    raise SystemExit("camera {} not found (present: {})".format(serial, present))
+
+
+def _decode_color(ob, frame):
+    import cv2
+
+    buffer = np.frombuffer(frame.get_data(), dtype=np.uint8)
+    if frame.get_format() == ob.OBFormat.MJPG:
+        image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+        if image is None:
+            raise SystemExit("cannot decode the MJPG colour frame")
+        return image
+    return buffer.reshape(frame.get_height(), frame.get_width(), 3)
+
+
+def _state_from_json(path):
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if "joints_deg" in payload:
+        names = list(payload["joints_deg"])
+        values = [math.radians(float(payload["joints_deg"][name]))
+                  for name in names]
+        return names, values
+    return ([str(name) for name in payload["joint_names"]],
+            [float(value) for value in payload["positions"]])
+
+
+def _state_from_gateway(url, token_file):
+    token = Path(token_file).read_text(encoding="utf-8").strip()
+    from urllib.request import Request, urlopen
+
+    request = Request(url.rstrip("/") + "/v1/state",
+                      headers={"authorization": "Bearer " + token})
+    with urlopen(request, timeout=5.0) as response:
+        payload = json.load(response)
+    return ([str(name) for name in payload["joint_names"]],
+            [float(value) for value in payload["positions"]])
+
+
+def _load_state(args):
+    if args.state_json:
+        return _state_from_json(args.state_json)
+    if args.gateway and args.token_file:
+        return _state_from_gateway(args.gateway, args.token_file)
+    raise SystemExit("provide --state-json or --gateway with --token-file")
+
+
+def _camera_pose(args, kin, chain, cell_registry, phi, state):
+    """Return (T_cell_cam_top, T_cell_cam_wrist, joints_used)."""
+    cell_from_base = transform_between(cell_registry, "cell", "base_link")
+    names, values = state
+    if names != list(chain.joints):
+        raise SystemExit(
+            "state joint order {!r} does not match {!r}".format(
+                names, list(chain.joints)))
+    base_from_flange = kin.forward(chain, values)
+    tool = next((tool for tool in cell_registry.tools
+                 if tool.name == args.wrist_tool), None)
+    if tool is None:
+        raise SystemExit("cell registry has no tool {}".format(args.wrist_tool))
+    top_from_camera = transform_between(
+        cell_registry, "cell", args.top_frame)
+    wrist_from_camera = cell_from_base @ base_from_flange @ tool.matrix
+    return top_from_camera, wrist_from_camera, values
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--top-serial", default="CP2C8630023G")
+    parser.add_argument("--wrist-serial", default="CV2F861000LH")
+    parser.add_argument("--top-frame", default="camera_color_optical_frame")
+    parser.add_argument("--wrist-tool", default="wrist_camera_left")
+    parser.add_argument("--cell", default=str(ROOT / "config"
+                                              / "cell_piper_x.yaml"))
+    parser.add_argument("--servo-config",
+                        default=str(ROOT / "config" / "servo_fusion.yaml"))
+    parser.add_argument("--system-root", default=str(Path.home()
+                                                      / "jcheng-system"))
+    parser.add_argument("--kinematics", default=None)
+    parser.add_argument("--state-json", default=None)
+    parser.add_argument("--gateway", default=None)
+    parser.add_argument("--token-file", default=None)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--rate-hz", type=float, default=10.0)
+    parser.add_argument("--duration-s", type=float, default=15.0)
+    parser.add_argument("--frames", type=int, default=0,
+                        help="stop after N fused targets (0 = duration)")
+    parser.add_argument("--height-m", type=float, default=0.017)
+    parser.add_argument("--wrist-depth-scale", type=float, default=0.001)
+    parser.add_argument("--allow-single-view", action="store_true")
+    parser.add_argument("--debug-dir", default=None,
+                        help="save colour/depth frames for bring-up")
+    parser.add_argument("--phase", default="FINE",
+                        choices=("COARSE", "ACQUIRE", "FINE"))
+    args = parser.parse_args(argv)
+
+    system_root = Path(args.system_root).expanduser()
+    system_core = system_root / "ros2_ws" / "src" / "jcheng_system_core"
+    if not system_core.is_dir():
+        raise SystemExit("system core not found at {}".format(system_core))
+    sys.path.insert(0, str(system_core))
+    from jcheng_system_core.kinematics import ArmChain  # noqa: E402
+    import jcheng_system_core.kinematics as kin  # noqa: E402
+
+    kinematics = Path(args.kinematics) if args.kinematics else (
+        system_root / "configs" / "robots" / "piper_x" / "kinematics.yaml")
+    chain = ArmChain.from_file(kinematics)
+    cell_registry = load_cell_frame(args.cell)
+    specs, fusion = load_servo_configs(args.servo_config)
+    top_spec = specs["top_335l"]
+    wrist_spec = specs["wrist_305"]
+    state = _load_state(args)
+    top_from_camera, wrist_from_camera, _ = _camera_pose(
+        args, kin, chain, cell_registry, None, state)
+    phase = getattr(Phase, args.phase)
+
+    ob = _load_sdk()
+    top_device = _open(ob, args.top_serial)
+    wrist_device = _open(ob, args.wrist_serial)
+    top_pipeline = ob.Pipeline(top_device)
+    wrist_pipeline = ob.Pipeline(wrist_device)
+    top_config = ob.Config()
+    wrist_config = ob.Config()
+    top_profiles = top_pipeline.get_stream_profile_list(
+        ob.OBSensorType.COLOR_SENSOR)
+    top_config.enable_stream(top_profiles.get_video_stream_profile(
+        640, 480, ob.OBFormat.MJPG, 30))
+    wrist_profiles = wrist_pipeline.get_stream_profile_list(
+        ob.OBSensorType.COLOR_SENSOR)
+    wrist_config.enable_stream(wrist_profiles.get_video_stream_profile(
+        640, 480, ob.OBFormat.MJPG, 30))
+    wrist_depth_profiles = wrist_pipeline.get_stream_profile_list(
+        ob.OBSensorType.DEPTH_SENSOR)
+    wrist_config.enable_stream(wrist_depth_profiles.get_video_stream_profile(
+        640, 480, ob.OBFormat.Y16, 30))
+    wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
+    top_pipeline.start(top_config)
+    wrist_pipeline.start(wrist_config)
+    out_path = Path(args.out)
+    interval = 1.0 / max(0.1, args.rate_hz)
+    started = time.monotonic()
+    count = 0
+    try:
+        while True:
+            if args.frames and count >= args.frames:
+                break
+            if time.monotonic() - started >= args.duration_s:
+                break
+            top_set = top_pipeline.wait_for_frames(2000)
+            wrist_set = wrist_pipeline.wait_for_frames(2000)
+            if top_set is None or wrist_set is None:
+                continue
+            top_frame = top_set.get_color_frame()
+            wrist_frame = wrist_set.get_color_frame()
+            wrist_depth_frame = wrist_set.get_depth_frame()
+            if (top_frame is None or wrist_frame is None
+                    or wrist_depth_frame is None):
+                continue
+            top_color = _decode_color(ob, top_frame)
+            wrist_color = _decode_color(ob, wrist_frame)
+            wrist_depth = np.frombuffer(
+                wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
+                    wrist_depth_frame.get_height(),
+                    wrist_depth_frame.get_width()).copy()
+            if args.debug_dir:
+                debug = Path(args.debug_dir)
+                debug.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(debug / "top_{:04d}.png".format(count)),
+                            top_color)
+                cv2.imwrite(str(debug / "wrist_{:04d}.png".format(count)),
+                            wrist_color)
+                np.save(debug / "wrist_depth_{:04d}.npy".format(count),
+                        wrist_depth)
+            stamp_ns = int(top_frame.get_timestamp_us()) * 1000
+            observations = []
+            try:
+                observations.append(top_observation(
+                    top_color,
+                    camera_matrix=top_spec.intrinsics,
+                    distortion=top_spec.distortion,
+                    cell_from_camera=top_from_camera,
+                    height_m=args.height_m,
+                    camera_id="top_335l",
+                    capture_ns=stamp_ns,
+                ))
+            except Exception as error:
+                print("top view rejected:", error, flush=True)
+            try:
+                observations.append(wrist_observation(
+                    wrist_color,
+                    wrist_depth,
+                    camera_matrix=wrist_spec.intrinsics,
+                    distortion=wrist_spec.distortion,
+                    cell_from_camera=wrist_from_camera,
+                    depth_scale_m=args.wrist_depth_scale,
+                    height_m=args.height_m,
+                    camera_id="wrist_305",
+                    capture_ns=stamp_ns,
+                ))
+            except Exception as error:
+                print("wrist view rejected:", error, flush=True)
+            if len(observations) < 2 and not args.allow_single_view:
+                print("waiting for both views (single-view disabled)",
+                      flush=True)
+                continue
+            target = fuse_servo_target(
+                observations, specs, fusion, phase=phase,
+                frame_seq=count)
+            if target is None:
+                print("fusion produced no target", flush=True)
+                continue
+            target["host_time"] = datetime.datetime.now(
+                datetime.timezone.utc).isoformat()
+            target["serials"] = {"top": args.top_serial,
+                                 "wrist": args.wrist_serial}
+            target["wrist_depth_scale_m"] = args.wrist_depth_scale
+            target["wrist_from_camera"] = wrist_from_camera.tolist()
+            target["top_from_camera"] = top_from_camera.tolist()
+            tmp = out_path.with_suffix(out_path.suffix + ".tmp")
+            tmp.write_text(json.dumps(target, indent=2) + "\n",
+                           encoding="utf-8")
+            os.replace(tmp, out_path)
+            count += 1
+            print("target {:3d} pos {}".format(
+                count - 1,
+                [round(value, 4) for value in target["position"]]),
+                "yaw {:.2f} weights {}".format(
+                    target["yaw_deg"],
+                    {key: round(value, 2)
+                     for key, value in target["weights"].items()}),
+                flush=True)
+            time.sleep(max(0.0, interval - 0.02))
+    finally:
+        top_pipeline.stop()
+        wrist_pipeline.stop()
+    print("wrote {} fused targets to {}".format(count, out_path))
+    return 0 if count else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -168,7 +168,7 @@ jcheng-perception/
 │   ├── slot_target.py            # place slot from a seated tray
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 236 ROS-free tests
+├── tests/                        # 240 ROS-free tests
 └── capability.yaml
 ```
 
@@ -378,6 +378,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - [Cell/world frame](docs/CELL_FRAME.md)
 - [Depth target (Gemini 335L)](docs/DEPTH_TARGET.md)
 - [Place slot from a seated tray](docs/SLOT_TARGET.md)
+- [Dual-camera servo target](docs/SERVO_TARGET.md)
 - [Failure modes](docs/FAILURE_MODES.md)
 - [Hardware bring-up record](docs/HARDWARE_BRINGUP.md)
 - [Verification evidence](docs/EVIDENCE.md)
