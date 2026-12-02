@@ -1,0 +1,80 @@
+# Dual-camera servo fusion for the PiPER X cell (top Gemini 335L + wrist 305).
+#
+# The observations are produced in the cell frame by
+# jcheng_perception_core.servo_observation. The top view is the coarse/external
+# producer; the wrist is the fine view. `load_camera_specs` reads the
+# `cameras` mapping and `load_fusion_config` reads the flat keys below.
+#
+# The wrist depth scale is the raw millimetre-nominal value; verify it against
+# the cell plane/board before treating the fused position as metric.
+target_frame: cell
+coalesce_ms: 30.0
+confirm_hits: 1
+tentative_timeout_s: 0.6
+coast_after_s: 0.6
+lost_after_s: 1.8
+association_gate_m: 0.10
+association_gate_growth_m: 0.10
+association_gate_per_second: 0.10
+enable_track_merging: true
+min_view_weight: 0.0
+occlusion_penalty: 0.75
+fine_distance_m: 0.55
+fine_wrist_hits: 2
+publish_rate_hz: 10.0
+status_rate_hz: 1.0
+
+cameras:
+  top_335l:
+    role: external
+    rgb_topic: /perception/top/color
+    depth_topic: /perception/top/depth
+    camera_info_topic: /perception/top/camera_info
+    optical_frame: camera_color_optical_frame
+    uplink_topic: /perception/uplink/top_335l/image_compressed
+    detection_topic: /perception/detections/top_335l
+    depth_scale: 0.001
+    max_detection_age_ms: 250.0
+    pixel_sigma_px: 1.5
+    depth_noise_quadratic: 0.0025
+    depth_noise_floor_m: 0.0015
+    min_depth_m: 0.05
+    max_depth_m: 2.0
+    min_range_m: 0.30
+    max_range_m: 1.00
+    range_penalty_width_m: 0.20
+    pose_static: true
+    intrinsics:
+      - [366.48227303407725, 0.0, 322.8106993653774]
+      - [0.0, 369.1516157846233, 249.1101376213048]
+      - [0.0, 0.0, 1.0]
+    distortion: [-0.052734516155638615, 0.3483639575022497,
+                 -0.0004873470578038294, 0.0005890504721055756,
+                 -1.1435362334907324]
+
+  wrist_305:
+    role: wrist
+    rgb_topic: /perception/wrist/color
+    depth_topic: /perception/wrist/depth
+    camera_info_topic: /perception/wrist/camera_info
+    optical_frame: wrist_camera_color_optical_frame
+    uplink_topic: /perception/uplink/wrist_305/image_compressed
+    detection_topic: /perception/detections/wrist_305
+    depth_scale: 0.001
+    max_detection_age_ms: 250.0
+    pixel_sigma_px: 1.5
+    depth_noise_quadratic: 0.005
+    depth_noise_floor_m: 0.002
+    min_depth_m: 0.05
+    max_depth_m: 1.0
+    min_range_m: 0.05
+    max_range_m: 0.80
+    range_penalty_width_m: 0.15
+    pose_static: false
+    intrinsics:
+      - [369.73211057516846, 0.0, 319.1875162806536]
+      - [0.0, 369.87989731068683, 240.87457657482128]
+      - [0.0, 0.0, 1.0]
+    distortion: [-0.016653985225859282, 0.005411507444788635,
+                 0.00040284717689740435, 0.0006733450813300795,
+                 0.002887398597608087]
