@@ -72,6 +72,17 @@ their original narrative order.
   gateway state is rejected. 16 servo/2 live-script tests; full suite 278
   passed, 2 skipped; repo gate green. No contract change.
 
+- Live servo stream hardening (2026-12-02): `live_fused_target.py`
+  **Fixed**: a wrist plane-rect outlier can flip the yaw by ~90 deg or move the
+  position by tens of mm, so `--max-target-jump-mm` / `--max-target-yaw-jump-deg`
+  (long-axis yaw mod 180) drop the frame and keep the last accepted target; a
+  SIGTERM handler unwinds through `finally`, starts the pipelines inside the
+  `try` and stops each pipeline defensively, because a SIGTERM previously left
+  the UVC interface wedged until a physical replug. Add
+  `scripts/reset_orbbec_usb.sh`, which toggles each Orbbec device's `authorized`
+  flag to force USB re-enumeration (root; fallback after SIGKILL/power loss).
+  Camera-only; no motion.
+
 - Clock quality registry (2026-12-02): `jcheng_perception_core/clock_quality.py`
   adds the three clock domains (robot / external-affine / receipt-only), the
   four timestamp quality levels (unknown / receipt-estimated / affine-mapped /

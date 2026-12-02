@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-perception
 
-> Status: **inconclusive** as of 2026-12-01 for v0.1.0.
+> Status: **inconclusive** as of 2026-12-02 for v0.1.0.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: core/synthetic pipeline, Pi 5 build, wrist real data path, wrist TF,
 > single-pose table-plane geometry, the cross-machine YOLO detection path,
@@ -10,13 +10,17 @@
 > HTTP smoke), the fixed PiPER X cell frame/TCP/top-camera/wrist calibration,
 > the top-camera planar cell-target solver, the domain-42 uplink relay, the
 > 2026-12-01 top Gemini 335L depth target (offline + live node), the whole-table
-> seedless tray search, the depth top-face yaw refinement and the offline
-> ore-scene S0/S1 pipeline.
+> seedless tray search, the depth top-face yaw refinement, the 2026-12-02
+> dual-camera servo producer (top-only live shadow), the offline tracker and
+> tray-corner benchmark, the D18 hand-eye gate, the R5 clock-quality registry
+> and the offline ore-scene S0/S1 pipeline.
 > Synthetic and partial hardware gates pass, including one dual-view run, a
-> single-board cell-target check and the 2026-12-01 depth board/box checks. The
+> single-board cell-target check, the 2026-12-01 depth board/box checks and the
+> 2026-12-02 camera-only servo shadow runs. The
 > full dual-view window is not repeatable, the cell frame misses its proposed
 > 5 mm hold-out gate, the translucent reagent tray is not measurable in the
-> depth band, multi-pose accuracy and motion integration have not run, and the
+> depth band, the fused top+wrist servo path has not run on hardware,
+> multi-pose accuracy and motion integration have not run, and the
 > advisor client and relay are not deployed in the pipeline, so this is not a
 > metric perception acceptance.
 > No motion command was sent by this repository; the wrist hand-eye used a
@@ -27,7 +31,7 @@
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (236 tests, 2026-12-01) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (331 passed, 2 skipped, 2026-12-02) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |
@@ -42,6 +46,11 @@
 | Depth target ROS node | 2 Hz node, domain 42 | L5 (live on the Orin) | pass — 20 frames at 2.0 Hz, yaw std 0.40 deg, 1661-byte payload received over DDS | `evidence/depth_target_node_20261201/` |
 | Translucent tray depth | depth payload + MVE size gate | L5 (single tray) | **limitation** — the transparent top returns the internal compartment grid; the MVE size gate rejects it and the colour path is used | `docs/DEPTH_TARGET.md`; system `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | Seated-tray place slot | `scripts/slot_target.py` on the seated-tray capture | L5 (single seated image) | **partially verified** — slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; the empty fixture was unchanged at the pixel level ~45 min later | `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
+| Dual-camera servo producer | `scripts/live_fused_target.py`, camera-only | L5 (top-only shadow) | **partially verified** — 25 top-view targets at 5 Hz, all measured/valid, no coast; the fused top+wrist path was not exercised (wrist rejected with the arm at zero) | `evidence/servo_fusion_20261202/`; `evidence/servo_shadow_20261202/` |
+| Moving-target shadow | 30 s top-only at 10 Hz, hand-moved tray | L5 (camera only) | pass — 290/294 measured, 4 coasted, all valid; 100 ms shadow prediction error 0.015 / 0.031 / 0.064 mm (median/p95/max) vs ~7 mm zero-order hold; no in-motion frame saved | `evidence/servo_shadow_20261202/`; `docs/SERVO_TRACKER.md` |
+| Tray-corner benchmark | `scripts/eval_track.py` on 90 labelled frames | L1 (offline) | pass with a **negative** result — full-frame keypoints 4.64 px median / 16.18 px p95, ROI-crop 5.01 / 19.35, both above the 1 px P1 criterion; seg + known-rectangle edge fit stays the pose source (0.62 px) | `evidence/eval_track_20261202/` |
+| D18 hand-eye qualification gate | `tests/test_handeye_qualification.py` | L1 | pass — a `valid`/`deployable` claim requires ≥8 poses, C/LOO ≤5 mm/1°, reprojection ≤1 px, qualified intrinsics/clock and an evidence receipt; no claim is promoted | `docs/HANDEYE-QUALIFICATION.md` |
+| R5 clock-domain/quality registry | `tests/test_clock_quality.py` | L1 | pass — three domains, four quality levels, affine mapping with drift/residual, fail-closed unknown-clock and over-budget rejection; mapped stamps never self-promote | `docs/TIME_QUALITY.md` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
 | ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
@@ -109,6 +118,10 @@
 | Relay deployment | Local Jazzy two-context tests only; real Pi/laptop topology, CycloneDDS discovery and a systemd unit are not deployed | Domain-42 consumers are not yet fed by the real cell |
 | Depth absolute accuracy | The depth/colour rectangles differ 23 mm in y on the lidded box and the 0.8446 scale root cause is unknown | No absolute-accuracy claim; the MVE still needs a sanity gate |
 | Translucent reagent-tray depth | The transparent top returns the internal compartment grid; the MVE size gate rejects the payload | The tray uses the colour path; depth cannot localise it |
+| Fused top+wrist servo on hardware | Only top-only camera shadow runs exist; the wrist view was rejected with the arm parked at zero, and the wrist raw depth scale is Unverified | The dual-view accuracy and the wrist metric scale are unproven |
+| Servo tracker in a closed loop | The tracker is offline/shadows only; prediction wins only on a constant-velocity simulation and holds beat extrapolation on a start-stop sweep | Control must gate on `source_age_s <= 0.25`; no closed-loop claim |
+| Keypoint tray pose | The YOLO11n-pose models are 4.6-5.0 px median, above the 1 px P1 criterion, with 68 training frames and a low-contrast rim | Keypoints stay a coarse seed/tracker, not a pose source |
+| Moving-target object identity | The 10 Hz shadow run saved no in-motion frame; identity is inferred from trajectory smoothness | The moving-target result is a consistency check, not a tracked-identity claim |
 | Depth target node contract | The `CellTarget` JSON is a temporary `std_msgs/String` transport; no contracted message exists | A consumer may break when the message is contracted |
 | Motion integration | Not started | Poses are advisory only |
 | Interface contract adoption | No runtime imports of `jcheng_interfaces`; the message package is provisional | Explicit v0.2.0 waiver (2026-11-27); the pin is added at promotion |

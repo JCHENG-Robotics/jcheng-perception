@@ -1,6 +1,6 @@
 # jcheng-perception roadmap
 
-> Status: **v0.1.0** as of 2026-12-01. Synthetic, Pi 5, wrist-data-path,
+> Status: **v0.1.0** as of 2026-12-02. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
 > dual-view tag run are verified; the host/GPU path defaults to Jazzy and the
 > Pi edge stays on Humble. The fixed PiPER X cell frame, TCP, top-camera
@@ -8,9 +8,15 @@
 > and the planar cell-target solver passes its move check. The top Gemini 335L
 > depth target (2026-12-01) is verified offline and live at 2 Hz, with board
 > and box repeatability recorded; the translucent reagent tray is not
-> measurable in the depth band. The SAM3 + Qwen advisor client and the
-> domain-42 uplink relay are offline/local-only and not deployed. Repeatable
-> dual-view, multi-pose accuracy and motion integration are not verified.
+> measurable in the depth band. The 2026-12-02 dual-camera servo producer is
+> camera-only and **Partially verified**: the live top-only shadow runs (static
+> 5 Hz and a 30 s 10 Hz moving target) pass, but the fused top+wrist path has
+> not run on hardware and the wrist raw depth scale is Unverified. The tracker,
+> the offline tray-corner benchmark (negative for keypoints), the D18 hand-eye
+> gate and the R5 clock-quality registry are offline. The SAM3 + Qwen advisor
+> client and the domain-42 uplink relay are offline/local-only and not
+> deployed. Repeatable dual-view, multi-pose accuracy and motion integration
+> are not verified.
 
 ## Current state
 
@@ -43,6 +49,12 @@
 | Depth target ROS node | Live on the Orin (2026-12-01): 2.0 Hz, 20 frames, 0.40 deg yaw std, 1661-byte payload on `/perception/cell_target` (domain 42) | `scripts/depth_target_node.py`; `evidence/depth_target_node_20261201/`; `deploy/orin/` |
 | Translucent reagent-tray depth | **Limitation** (2026-12-01): the tray top is transparent in the depth band and the SDK returns the internal compartment grid; the MVE size gate rejects the depth payload and uses the colour known-rectangle path | `docs/DEPTH_TARGET.md`; system `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | Seated-tray place-slot measurement | Partially verified (2026-12-01): slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; one seated image; the empty fixture was unchanged at the pixel level ~45 min later | `scripts/slot_target.py`; `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
+| Dual-camera servo target producer | Partially verified, camera-only (2026-12-02): top/wrist fusion, cell-frame observations, cross-view gate and live extrinsic; top-only live runs; the fused wrist view has not run on hardware | `config/servo_fusion.yaml`; `jcheng_perception_core/servo_observation.py`; `scripts/live_fused_target.py`; `docs/SERVO_TARGET.md`; `evidence/servo_fusion_20261202/` |
+| Servo target hardening | Complete, offline + camera-only live (2026-12-02): mask band, footprint contour selection, 0.1 mm wrist depth scale, corner-plane rejection, yaw mod pi on the cell plane, jump gates, SIGTERM camera cleanup | `evidence/servo_fusion_20261202/`; `scripts/reset_orbbec_usb.sh` |
+| Servo pose tracker | Complete, offline + shadow live (2026-12-02): constant-velocity Kalman over `[x,y,yaw,vx,vy,omega]`; valid targets 61/81 → 75/81; one static 5 Hz and one moving 10 Hz shadow run; no closed-loop use | `jcheng_perception_core/servo_tracker.py`; `docs/SERVO_TRACKER.md`; `evidence/servo_shadow_20261202/` |
+| Offline tray-corner benchmark | Complete, offline (2026-12-02): 90-frame labelled benchmark; keypoint models 4.6-5.0 px median (P1 not met); seg + known-rectangle edge fit stays the pose source | `scripts/eval_track.py`; `evidence/eval_track_20261202/` |
+| D18 hand-eye qualification gate | Complete, offline (2026-12-02): a `valid`/`deployable` claim needs a qualified record and evidence receipt | `docs/HANDEYE-QUALIFICATION.md`; `tests/test_handeye_qualification.py` |
+| R5 clock-domain and timestamp-quality registry | Complete, offline (2026-12-02): three clock domains, four quality levels, affine mapping and fail-closed budget checks | `jcheng_perception_core/clock_quality.py`; `docs/TIME_QUALITY.md` |
 | Domain-42 uplink relay (camera copy) | Complete, local Jazzy only (2026-11-30) | `docs/RELAY.md`; 7 config + 3 two-context tests; real Pi/laptop topology Unverified |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
@@ -84,6 +96,17 @@
    a contracted `CellTarget` message (the JSON transport is temporary), keep the
    colour fallback, and validate the node on the real cell before an MVE uses it
    without an operator.
+6. **Exercise the fused top+wrist servo path on hardware.** The 2026-12-02
+   producer is camera-only and the wrist view was rejected with the arm parked
+   at zero; the 10 Hz moving shadow is top-only. Re-verify the wrist raw depth
+   scale on the cell plane (still Unverified), run the fused view over the same
+   tray, and record a moving-target run with `--debug-dir` so object identity is
+   evidenced. The system-side fused SERVO run (100/100 at 5 Hz, one run) is
+   already recorded but is not a perception accuracy claim.
+7. **Decide the tracker's control role.** The tracker raises valid targets to
+   75/81 offline and passed the shadow runs, but it has not driven a closed
+   loop and prediction only wins on a constant-velocity simulation; keep the
+   `source_age_s <= 0.25` gate and do not promote it past advisory shadow.
 
 ## Ore scene understanding track
 
