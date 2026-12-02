@@ -146,7 +146,7 @@ def top_observation(
     height_m: float,
     camera_id: str = "top_335l",
     capture_ns: int = 0,
-    roi_cell=(0.05, -0.30, 0.45, 0.30),
+    roi_cell=(0.05, -0.15, 0.45, 0.15),
 ) -> TargetObservation:
     """Measure the tray top face in the cell frame from the top colour frame.
 
