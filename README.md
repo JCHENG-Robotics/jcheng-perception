@@ -10,7 +10,7 @@ with the **capture timestamp**, the Pi 5 matches depth and TF by that timestamp,
 weights the two views by distance-dependent variance, and publishes one fused
 target pose for the arm planner.
 
-> Status: **Experimental** — v0.1.0 as of 2026-12-01: code, offline simulation,
+> Status: **Experimental** — v0.1.0 as of 2026-12-02: code, offline simulation,
 > single-host synthetic, Pi 5 ARM64 synthetic, the wrist real-camera data path,
 > bus-measured wrist TF, the single static-pose table-plane check, the
 > cross-machine YOLO detection path, the ADR 0004 aligned external camera, the
@@ -44,6 +44,27 @@ target pose for the arm planner.
 > `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; the fixture was re-checked
 > empty ~45 min later and had not moved at the pixel level. This is one seated
 > image, partially verified. No arm motion is added.
+> **Dual-camera servo (2026-12-02):** a top Gemini 335L + wrist Gemini 305
+> producer (`config/servo_fusion.yaml`, `servo_observation`,
+> `scripts/live_fused_target.py`) fuses colour-top and colour+depth-wrist
+> observations into a `servo_target.v1` payload for the system SERVO path.
+> The mask/ROI, contour-selection, wrist depth-scale, corner-plane and yaw
+> (modulo pi, cell-plane fit) defects found during bring-up are fixed, and the
+> cross-view gate rejects views that disagree by more than 30 mm / 15 deg. A
+> constant-velocity pose tracker and a `--tracker shadow` sidecar were added;
+> the tracker raises valid targets from 61/81 to 75/81 and a control target
+> must gate on `source_age_s <= 0.25`. The live producer is **camera-only**:
+> one static top-view shadow run (25 targets, 5 Hz) and one 30 s 10 Hz
+> moving-target shadow run (290/294 measured, 0.015 mm median 100 ms
+> prediction error) are recorded, but the fused top+wrist path has not run on
+> hardware, the wrist view was rejected with the arm parked at zero, and no
+> motion command is published. **Offline evaluation (2026-12-02):** a
+> YOLO11n-pose tray-corner benchmark (full-frame and ROI-crop) does not meet
+> the P1 exit criterion (4.6-5.0 px median), so sub-pixel pose stays with the
+> known-rectangle edge fit. The D18 hand-eye qualification gate and the R5
+> clock-domain/quality registry are offline additions; the cell hand-eye
+> record remains **Partially verified** and the wrist raw depth scale stays
+> Unverified.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
 > **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free
