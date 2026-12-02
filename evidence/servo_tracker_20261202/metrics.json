@@ -1,0 +1,262 @@
+{
+  "created": "2026-12-02T12:20:25+00:00",
+  "frames": 81,
+  "horizon": {
+    "0.25s": {
+      "samples": 50,
+      "tracker_mm": {
+        "max": 48.3316316448468,
+        "mean": 6.782414729312526,
+        "median": 1.4866091721332622,
+        "n": 50,
+        "p95": 30.020686719921535
+      },
+      "tracker_yaw_deg": {
+        "max": 29.824454641414302,
+        "mean": 2.8143230210211954,
+        "median": 0.7522261559066705,
+        "n": 50,
+        "p95": 20.055512969635636
+      },
+      "zoh_mm": {
+        "max": 29.29731146676076,
+        "mean": 1.9813404293044063,
+        "median": 1.039785675696045,
+        "n": 50,
+        "p95": 6.576965701409685
+      },
+      "zoh_yaw_deg": {
+        "max": 3.220964988210564,
+        "mean": 0.7138517363785748,
+        "median": 0.6164386290515225,
+        "n": 50,
+        "p95": 1.5787857497399949
+      }
+    },
+    "0.50s": {
+      "samples": 47,
+      "tracker_mm": {
+        "max": 94.14354552409047,
+        "mean": 12.968703629980501,
+        "median": 1.5145122621818357,
+        "n": 47,
+        "p95": 56.954348550776
+      },
+      "tracker_yaw_deg": {
+        "max": 82.5893326515558,
+        "mean": 6.136326099972476,
+        "median": 0.6355802144671451,
+        "n": 47,
+        "p95": 46.92777493699493
+      },
+      "zoh_mm": {
+        "max": 83.13326213382993,
+        "mean": 4.458081573943748,
+        "median": 0.9295613892503733,
+        "n": 47,
+        "p95": 23.346770238831223
+      },
+      "zoh_yaw_deg": {
+        "max": 80.4261452401591,
+        "mean": 2.3342773088857847,
+        "median": 0.48684852526344014,
+        "n": 47,
+        "p95": 2.621066830227695
+      }
+    }
+  },
+  "labels": {
+    "name": "labels.jsonl",
+    "sha256": "b630826fdde5fb63117d9f546340f8d6f037e9428e9e6b1d6b6dfbd8bcb36896"
+  },
+  "models": {
+    "seg": {
+      "name": "best.pt",
+      "sha256": "1ff311cfaf91e85cbe53b3f9f86ca6890d838ac64d4641686b34796e2d19222f"
+    }
+  },
+  "segmentation": {
+    "384": {
+      "centre_mm": {
+        "max": 20.973563783515417,
+        "mean": 1.1427738055572731,
+        "median": 0.6756627044053919,
+        "n": 53,
+        "p95": 1.9384166568497825
+      },
+      "coverage": 0.654320987654321,
+      "failure_reasons": {
+        "mask seed failed the fit: far edge has too few inliers": 1,
+        "mask seed failed the fit: far edge is not straight": 13,
+        "mask seed failed the fit: measured yaw moved N deg from the seed": 4,
+        "mask seed failed the fit: right edge has too few inliers": 1,
+        "mask seed failed the fit: right edge is not straight": 6,
+        "mask seed failed the fit: the two edges are not perpendicular": 1,
+        "no segmentation mask": 2
+      },
+      "frames": 81,
+      "ok": 53,
+      "time_ms": {
+        "max": 161.2856420688331,
+        "mean": 17.696950189412835,
+        "median": 15.851323958486319,
+        "n": 81,
+        "p95": 17.31793291401118
+      },
+      "yaw_deg": {
+        "max": 84.97353830269934,
+        "mean": 1.9298636501420516,
+        "median": 0.23047209609843142,
+        "n": 53,
+        "p95": 0.8975407470395979
+      }
+    },
+    "480": {
+      "centre_mm": {
+        "max": 20.098047718436643,
+        "mean": 1.1422786538783116,
+        "median": 0.5922624426244512,
+        "n": 61,
+        "p95": 2.4380774887812477
+      },
+      "coverage": 0.7530864197530864,
+      "failure_reasons": {
+        "mask seed failed the fit: far edge is not straight": 6,
+        "mask seed failed the fit: measured centre moved N mm from the seed": 1,
+        "mask seed failed the fit: measured yaw moved N deg from the seed": 1,
+        "mask seed failed the fit: right edge has too few inliers": 1,
+        "mask seed failed the fit: right edge is not straight": 8,
+        "mask seed failed the fit: the two edges are not perpendicular": 1,
+        "no segmentation mask": 2
+      },
+      "frames": 81,
+      "ok": 61,
+      "time_ms": {
+        "max": 317.53269501496106,
+        "mean": 19.514140369727013,
+        "median": 15.871910029090941,
+        "n": 81,
+        "p95": 16.65713405236602
+      },
+      "yaw_deg": {
+        "max": 85.7320779698288,
+        "mean": 1.8902335335151959,
+        "median": 0.38894779283302044,
+        "n": 61,
+        "p95": 1.340119417309339
+      }
+    },
+    "640": {
+      "centre_mm": {
+        "max": 3.6979209993438675,
+        "mean": 0.9357341637915993,
+        "median": 0.8598711453973262,
+        "n": 61,
+        "p95": 2.1999768409614897
+      },
+      "coverage": 0.7530864197530864,
+      "failure_reasons": {
+        "mask seed failed the fit: far edge has too few inliers": 4,
+        "mask seed failed the fit: far edge is not straight": 5,
+        "mask seed failed the fit: right edge is not straight": 9,
+        "mask seed failed the fit: the two edges are not perpendicular": 1,
+        "no segmentation mask": 1
+      },
+      "frames": 81,
+      "ok": 61,
+      "time_ms": {
+        "max": 1681.2507910653949,
+        "mean": 36.75347967734445,
+        "median": 16.096839914098382,
+        "n": 81,
+        "p95": 17.857386963441968
+      },
+      "yaw_deg": {
+        "max": 3.2209649882105764,
+        "mean": 0.56694442636072,
+        "median": 0.38073359870893575,
+        "n": 61,
+        "p95": 1.509763839825056
+      }
+    }
+  },
+  "sweep_period_s": 0.25,
+  "tracker": {
+    "accel_sigma_mps2": 0.05,
+    "coast_hold": true,
+    "coast_s": 0.3,
+    "hold_below_mps": 0.015,
+    "imgsz": 640,
+    "lost_s": 0.8,
+    "metrics": {
+      "coasted": {
+        "frames": 14,
+        "tracker_mm": {
+          "max": 83.9891697180512,
+          "mean": 14.96864373079691,
+          "median": 2.835431705823363,
+          "n": 14,
+          "p95": 83.46836715019758
+        },
+        "tracker_yaw_deg": {
+          "max": 81.93483758094186,
+          "mean": 12.688341207892389,
+          "median": 1.2176762729224462,
+          "n": 14,
+          "p95": 80.9541839552204
+        }
+      },
+      "frames": 81,
+      "lost": {
+        "frames": 6,
+        "tracker_mm": {
+          "max": 83.75111415548722,
+          "mean": 34.899973881674214,
+          "median": 15.780013786427268,
+          "n": 6,
+          "p95": 83.0361567115987
+        },
+        "tracker_yaw_deg": {
+          "max": 88.57933434258068,
+          "mean": 55.11253546161072,
+          "median": 77.8041240892384,
+          "n": 6,
+          "p95": 86.81263366235761
+        }
+      },
+      "measured": {
+        "frames": 61,
+        "tracker_mm": {
+          "max": 12.60394373247647,
+          "mean": 1.7129599052239979,
+          "median": 0.9797961921972128,
+          "n": 61,
+          "p95": 5.96124735955982
+        },
+        "tracker_yaw_deg": {
+          "max": 3.220440744386254,
+          "mean": 0.5647681742360154,
+          "median": 0.37644456769013096,
+          "n": 61,
+          "p95": 1.502968624445541
+        }
+      },
+      "valid_frames": 75,
+      "zoh_mm": {
+        "max": 83.93381644798892,
+        "mean": 5.442629227866459,
+        "median": 0.9460343518532843,
+        "n": 81,
+        "p95": 18.321520121364298
+      },
+      "zoh_yaw_deg": {
+        "max": 88.57985858640501,
+        "mean": 6.695124804528574,
+        "median": 0.5380644949678386,
+        "n": 81,
+        "p95": 80.4261452401591
+      }
+    },
+    "yaw_accel_sigma_rad_s2": 2.0
+  }
+}
