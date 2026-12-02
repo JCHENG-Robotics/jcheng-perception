@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Fused top+wrist camera shadow (2026-12-02): after the arm was hand-guided
+  in teach to a working pose (no commanded motion), a 10 s run at 10 Hz
+  produced 40 measured targets with `top_335l 0.30 / wrist_305 0.70`. The
+  settled fused pose was (0.2125, 0.1207 m) / -0.92 deg and the shadow
+  prediction error was 3.6 um median / 52 um max at 100 ms; 11 frames were
+  fusion-rejected and coasted, and the first three frames locked onto another
+  bright object before the wrist prior settled. The teach-enable frame is not
+  sent from software; the hand-guide is an operator action. No arm motion was
+  commanded.
+
 - Moving-target camera shadow (2026-12-02): a 30 s top-only run at 10 Hz
   caught a hand-moved tray (speed 69.6 mm/s median, 144 p95, 236 max). The
   shadow prediction error at 100 ms was 0.015 mm median / 0.031 p95 /

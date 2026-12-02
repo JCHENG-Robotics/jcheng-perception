@@ -99,6 +99,14 @@ misses were coasted and bridged, and all 294 were valid. This is consistency
 against the next measurement, not an independent pose-accuracy claim, and no
 in-motion frame was saved (the next moving run adds `--debug-dir`).
 
+The fused top+wrist path was exercised the same day after a hand-guided
+teach pose (no commanded motion): 40 measured targets at 10 Hz with
+`top_335l 0.30 / wrist_305 0.70`, settled pose (0.2125, 0.1207 m) / -0.92 deg,
+and a shadow prediction error of 3.6 um median / 52 um max at 100 ms. Eleven
+frames were fusion-rejected and coasted; the first three frames locked onto a
+different bright object before the wrist prior settled, so a real run should
+gate target jumps. See `evidence/servo_shadow_20261202/fused_10hz/`.
+
 ## Offline only
 
 Everything above is offline. No camera, arm, DDS or motion was used, and no
