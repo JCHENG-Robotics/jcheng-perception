@@ -24,6 +24,7 @@ import datetime
 import json
 import math
 import os
+import signal
 from pathlib import Path
 import sys
 import time
@@ -164,6 +165,12 @@ def main(argv=None) -> int:
                         help="metres per raw depth unit; default uses the "
                              "SDK frame's reported scale")
     parser.add_argument("--allow-single-view", action="store_true")
+    parser.add_argument("--max-target-jump-mm", type=float, default=0.0,
+                        help="reject a cell-frame target that moves more than "
+                             "this from the last accepted target (0 disables)")
+    parser.add_argument("--max-target-yaw-jump-deg", type=float, default=0.0,
+                        help="reject a target whose long-axis yaw jumps more "
+                             "than this (mod 180); 0 disables")
     parser.add_argument("--view", default="both",
                         choices=("both", "top", "wrist"),
                         help="debug: use only one view")
@@ -172,6 +179,13 @@ def main(argv=None) -> int:
     parser.add_argument("--phase", default="FINE",
                         choices=("COARSE", "ACQUIRE", "FINE"))
     args = parser.parse_args(argv)
+
+    def _terminate(signum, _frame):
+        # Unwind through the finally so the Orbbec pipelines stop cleanly;
+        # SIGTERM otherwise skips the cleanup and wedges the UVC interface.
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _terminate)
 
     system_root = Path(args.system_root).expanduser()
     system_core = system_root / "ros2_ws" / "src" / "jcheng_system_core"
@@ -213,13 +227,14 @@ def main(argv=None) -> int:
     wrist_config.enable_stream(wrist_depth_profiles.get_video_stream_profile(
         640, 480, ob.OBFormat.Y16, 30))
     wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
-    top_pipeline.start(top_config)
-    wrist_pipeline.start(wrist_config)
     out_path = Path(args.out)
     interval = 1.0 / max(0.1, args.rate_hz)
     started = time.monotonic()
     count = 0
+    last_target = None
     try:
+        top_pipeline.start(top_config)
+        wrist_pipeline.start(wrist_config)
         while True:
             if args.frames and count >= args.frames:
                 break
@@ -302,6 +317,21 @@ def main(argv=None) -> int:
             if target is None:
                 print("fusion produced no target", flush=True)
                 continue
+            # The tray is static during a servo session: a large jump in the
+            # cell frame is a segmentation outlier, not a moved target. Hold
+            # the last accepted target instead of feeding it to the client.
+            if last_target is not None and args.max_target_jump_mm > 0.0:
+                jump = math.dist(target["position"], last_target["position"])
+                yaw_jump = abs(
+                    ((target["yaw_deg"] - last_target["yaw_deg"] + 90.0)
+                     % 180.0) - 90.0)
+                if (jump > args.max_target_jump_mm / 1000.0
+                        or (args.max_target_yaw_jump_deg > 0.0
+                            and yaw_jump > args.max_target_yaw_jump_deg)):
+                    print("target jump rejected: {:.1f} mm / {:.1f} deg".format(
+                        jump * 1e3, yaw_jump), flush=True)
+                    continue
+            last_target = target
             target["host_time"] = datetime.datetime.now(
                 datetime.timezone.utc).isoformat()
             target["serials"] = {"top": args.top_serial,
@@ -325,8 +355,11 @@ def main(argv=None) -> int:
                 flush=True)
             time.sleep(max(0.0, interval - 0.02))
     finally:
-        top_pipeline.stop()
-        wrist_pipeline.stop()
+        for pipeline in (top_pipeline, wrist_pipeline):
+            try:
+                pipeline.stop()
+            except Exception:  # a pipeline that never started may raise
+                pass
     print("wrote {} fused targets to {}".format(count, out_path))
     return 0 if count else 1
 
