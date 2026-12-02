@@ -124,3 +124,6 @@ body 帧；`depth_cam_color_optical_frame` 在实机上与 `rgb_camera_link` 恒
 - 机器人 eth0 与笔记本有线直连，双方启用 chrony（或 PTP，若交换机支持）。
 - 时间戳匹配不依赖跨机同步；同步只用于把两台机器的日志放在同一时间轴。
 - 若发现 Pi 5 时钟被 NTP 大步调整，重启 edge 节点，避免环形缓冲年龄异常。
+
+时间质量等级、三时钟域、仿射标定与 C3/C4 契约提案见
+[TIME_QUALITY.md](TIME_QUALITY.md)。
