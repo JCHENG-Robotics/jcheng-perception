@@ -24,6 +24,7 @@ import datetime
 import json
 import math
 import os
+import signal
 from pathlib import Path
 import sys
 import time
@@ -179,6 +180,13 @@ def main(argv=None) -> int:
                         choices=("COARSE", "ACQUIRE", "FINE"))
     args = parser.parse_args(argv)
 
+    def _terminate(signum, _frame):
+        # Unwind through the finally so the Orbbec pipelines stop cleanly;
+        # SIGTERM otherwise skips the cleanup and wedges the UVC interface.
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _terminate)
+
     system_root = Path(args.system_root).expanduser()
     system_core = system_root / "ros2_ws" / "src" / "jcheng_system_core"
     if not system_core.is_dir():
@@ -219,14 +227,14 @@ def main(argv=None) -> int:
     wrist_config.enable_stream(wrist_depth_profiles.get_video_stream_profile(
         640, 480, ob.OBFormat.Y16, 30))
     wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
-    top_pipeline.start(top_config)
-    wrist_pipeline.start(wrist_config)
     out_path = Path(args.out)
     interval = 1.0 / max(0.1, args.rate_hz)
     started = time.monotonic()
     count = 0
     last_target = None
     try:
+        top_pipeline.start(top_config)
+        wrist_pipeline.start(wrist_config)
         while True:
             if args.frames and count >= args.frames:
                 break
@@ -347,8 +355,11 @@ def main(argv=None) -> int:
                 flush=True)
             time.sleep(max(0.0, interval - 0.02))
     finally:
-        top_pipeline.stop()
-        wrist_pipeline.stop()
+        for pipeline in (top_pipeline, wrist_pipeline):
+            try:
+                pipeline.stop()
+            except Exception:  # a pipeline that never started may raise
+                pass
     print("wrote {} fused targets to {}".format(count, out_path))
     return 0 if count else 1
 
