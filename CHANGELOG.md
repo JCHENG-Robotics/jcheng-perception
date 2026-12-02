@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Clock quality registry (2026-12-02): `jcheng_perception_core/clock_quality.py`
+  adds the three clock domains (robot / external-affine / receipt-only), the
+  four timestamp quality levels (unknown / receipt-estimated / affine-mapped /
+  local-qualified), an affine mapping with drift and residual uncertainty, and
+  a `ClockRegistry` that rejects unknown clocks, missing capture time and
+  over-budget uncertainty/drift instead of clamping. A mapped stamp never
+  self-promotes to local-qualified. `MediaReference` is implemented locally as
+  the C4 shape; `docs/TIME_QUALITY.md` also records the C3 observation-mask
+  proposal and the decision to keep C4 out of `jcheng-interfaces` until a
+  second consumer exists. 17 offline tests; no ROS node, no contract change.
 - Servo fusion live fixes (2026-12-02): the tray mask is now a bright
   narrow-band colour test (the brown fixture and tan table no longer pass),
   the top producer selects the contour whose 128 x 86 footprint fits instead
