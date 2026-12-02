@@ -7,6 +7,10 @@ import pytest
 
 from jcheng_perception_core.track_eval import (
     PoseLabel,
+    crop_side_for,
+    crop_window,
+    map_from_crop,
+    map_to_crop,
     TrackEvalError,
     aggregate_scores,
     best_symmetry_corners,
@@ -168,3 +172,28 @@ def test_label_rejects_bad_shapes():
     payload['corners_px'] = [[0.0, 0.0]] * 3
     with pytest.raises(TrackEvalError):
         PoseLabel.from_dict(payload)
+
+
+def test_crop_side_scales_with_the_box_and_clamps():
+    assert crop_side_for(100.0, 70.0) == pytest.approx(250.0)
+    assert crop_side_for(10.0, 8.0) == pytest.approx(96.0)
+    assert crop_side_for(400.0, 300.0) == pytest.approx(320.0)
+
+
+def test_crop_window_shifts_inside_the_frame():
+    assert crop_window((10.0, 10.0), 200.0, (480, 640)) == (0, 0, 200)
+    assert crop_window((630.0, 470.0), 200.0, (480, 640)) == (440, 280, 200)
+    # A side larger than the short image edge shrinks to fit.
+    assert crop_window((320.0, 240.0), 800.0, (480, 640)) == (80, 0, 480)
+
+
+def test_crop_mapping_round_trips_and_matches_normalized_labels():
+    window = crop_window((410.0, 200.0), 250.0, (480, 640))
+    pixels = np.array([[362.0, 206.0], [413.0, 207.0],
+                       [423.0, 269.0], [365.0, 268.0]])
+    crop = map_to_crop(pixels, window)
+    assert np.allclose(map_from_crop(crop, window), pixels)
+    # The trainer writes (x - x0) / side; the inference path multiplies back.
+    side = float(window[2])
+    restored = map_from_crop(crop / side * side, window)
+    assert np.allclose(restored, pixels)
