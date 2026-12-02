@@ -1,0 +1,62 @@
+# 2026-12-02 — camera-only tracker shadow run (Orin)
+
+Status: **hardware session, camera-only, no arm motion**. This is the first
+real-sensor run of the shadow path. It validates plumbing and static-noise
+behaviour; it does **not** validate moving-target prediction.
+
+## Setup
+
+* Orin (`ckw@192.168.5.31`), Orbbec venv `~/venvs/orbbec`, source synced to
+  `~/shadow-20261202-perception` at the merged `e63f68d` tree.
+* Joint state read from the running gateway (`127.0.0.1:8768`, read-only
+  `/v1/state`, token taken from the gateway process env into a 0600 file).
+* Cameras: Gemini 335L (top, `CP2C8630023G`) and Gemini 305 (wrist,
+  `CV2F861000LH`); both enumerated.
+* Command:
+
+```
+cd ~/shadow-20261202-perception
+~/venvs/orbbec/bin/python scripts/live_fused_target.py \
+  --gateway http://127.0.0.1:8768 --token-file /tmp/shadow_gateway.token \
+  --out /tmp/shadow_servo_target.json \
+  --tracker shadow --tracker-log /tmp/shadow_tracker.jsonl \
+  --allow-single-view --view top \
+  --duration-s 10 --frames 25 --rate-hz 5
+```
+
+## Why top-only
+
+The arm is parked at its zero pose (`joint1..6` within ±0.11 rad), so the
+wrist camera is not over the cell: every wrist observation was rejected with
+a 1.9-2.9 m footprint. Moving the arm is a separate motion authorization and
+was **not** requested or performed. `--allow-single-view --view top` keeps
+the top measurement; the fused target is top-only (`weights: top_335l 1.0`).
+
+## Result (25 targets, 5 Hz, 200 ms interval)
+
+| field | median | p95 | max |
+|---|---|---|---|
+| shadow prediction error | 0.0010 mm | 0.0026 mm | 0.0062 mm |
+| estimated speed | 6.7 mm/s | 15.0 mm/s | 21.0 mm/s |
+| position x | 0.2161 m | 0.2167 m | 0.2169 m |
+| position y | 0.1165 m | 0.1179 m | 0.1189 m |
+| yaw | -0.16 deg | 0.37 deg | 0.55 deg |
+
+* 25/25 targets measured, 25/25 valid, 0 coasted.
+* `source_age_s` is 0 at every record (a measurement every frame);
+  `predicted_source_age_s` is the 0.200 s sample interval.
+* The tray is static, so the shadow prediction error is effectively zero
+  (1-6 um). The **speed estimate is noise**: 6.7 mm/s median, 21 mm/s max,
+  which sits at/above the 0.015 m/s hold gate. That is the evidence for the
+  speed gate: without it the filter would extrapolate measurement jitter.
+
+## Limits
+
+* Static tray only; no moving-target run was possible without an operator
+  moving the tray by hand (not part of this session).
+* Top-only: no fused wrist view, so the fused top+wrist shadow path is still
+  unexercised on hardware.
+* One 25-frame run at 5 Hz; latency figures are the laptop bench, not this
+  session.
+* No arm motion, no `ExecuteMotion`, no lease. The published target file was
+  written but never read by a motion client.

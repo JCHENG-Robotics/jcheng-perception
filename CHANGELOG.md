@@ -22,8 +22,12 @@ their original narrative order.
   20 Hz tick. `live_fused_target.py --tracker shadow` runs the same
   `ShadowTracker` beside the live stream and writes a sidecar JSONL
   (prediction error, filtered pose/velocity, age, coast/valid) without
-  changing the published target; the live camera run is pending a hardware
-  session. Offline only: no camera, arm, DDS or motion.
+  changing the published target. First camera-only run on the Orin
+  (2026-12-02, 25 top-view targets, static tray): all valid, shadow
+  prediction error 1 um median / 6.2 um max at 200 ms, estimated speed
+  6.7 mm/s median / 21 mm/s max (measurement noise), no coasting. The arm was
+  parked at zero, so the wrist view was rejected and the run used the top view
+  only; no arm motion was performed.
 
 - Offline tray-target benchmark and 4-corner labels (2026-12-02): a
   quality-gated label builder turns the known-rectangle sweep fits into a
