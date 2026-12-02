@@ -1,14 +1,14 @@
 # Offline servo tracker evaluation
 
-Generated 2026-12-02T12:20:25+00:00 by `scripts/eval_tracker.py`. Offline only: no camera, arm, DDS or motion.
+Generated 2026-12-02T12:37:51+00:00 by `scripts/eval_tracker.py`. Offline only: no camera, arm, DDS or motion.
 
 ## Measurements per segmentation inference size
 
 | seg imgsz | frames | ok | coverage | centre med mm | centre p95 mm | yaw med deg | time p50 ms | time p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| 640 | 81 | 61 | 75% | 0.86 | 2.20 | 0.38 | 16.1 | 17.9 |
-| 480 | 81 | 61 | 75% | 0.59 | 2.44 | 0.39 | 15.9 | 16.7 |
-| 384 | 81 | 53 | 65% | 0.68 | 1.94 | 0.23 | 15.9 | 17.3 |
+| 640 | 81 | 61 | 75% | 0.86 | 2.20 | 0.38 | 16.0 | 25.1 |
+| 480 | 81 | 61 | 75% | 0.59 | 2.44 | 0.39 | 15.9 | 18.5 |
+| 384 | 81 | 53 | 65% | 0.68 | 1.94 | 0.23 | 16.8 | 27.6 |
 
 ## Tracker on the 4 fps sweep (250 ms)
 
@@ -16,7 +16,7 @@ Generated 2026-12-02T12:20:25+00:00 by `scripts/eval_tracker.py`. Offline only: 
 |---|---|---|---|---|
 | measured | 61 | 0.98 | 5.96 | 0.38 |
 | coasted | 14 | 2.84 | 83.47 | 1.22 |
-| lost | 6 | 15.78 | 83.04 | 77.80 |
+| lost | 6 | - | - | - |
 | zero-order hold | 81 | 0.95 | 18.32 | 0.54 |
 
 Valid targets: 75/81 frames (`coasted` means the measurement failed but the track is still within the lost window).

@@ -26,6 +26,7 @@ import argparse
 import collections
 import datetime
 import json
+import math
 import os
 import re
 import sys
@@ -43,7 +44,7 @@ for path in (SCRIPTS, CORE):
 import eval_track  # noqa: E402
 from jcheng_perception_core.servo_tracker import (  # noqa: E402
     PoseTracker,
-    TrackerError,
+    ShadowTracker,
 )
 from jcheng_perception_core.track_eval import (  # noqa: E402
     pose_error,
@@ -99,42 +100,28 @@ def tracker_pass(measurements, labels, tracker_args,
     the tracker predicts; when it has no valid track the frame is counted as
     lost. Returns per-frame records and aggregate metrics.
     """
-    tracker = PoseTracker(**tracker_args)
+    shadow = ShadowTracker(
+        PoseTracker(**tracker_args), hold_below_mps=hold_below_mps,
+        coast_hold=coast_hold)
     records = []
     last_pose = None
     for (stamp_ns, ok, pose, error), label in zip(measurements, labels):
-        mode = 'measured'
-        state = None
         if ok:
-            state = tracker.update(pose[0], pose[1], stamp_ns)
+            record = shadow.observe(pose[0], pose[1], stamp_ns)
+            mode = 'measured'
             last_pose = pose
         else:
-            try:
-                # A missed measurement is not evidence of continued motion:
-                # hold the last filtered pose unless extrapolation is asked
-                # for explicitly. Extrapolating a hand-moved target that just
-                # stopped overshoots by 25-70 mm in this sweep.
-                gate = (float('inf') if coast_hold else hold_below_mps)
-                state = tracker.predict(stamp_ns, hold_below_mps=gate)
-            except TrackerError:
-                state = None
-        if state is None:
-            mode = 'lost'
-        elif not ok:
-            mode = 'coasted' if state.valid else 'lost'
-        record = {
+            record = shadow.miss(stamp_ns, error or 'no measurement')
+            mode = 'coasted' if record.get('valid') else 'lost'
+        record.update({
             'name': label.name,
-            'stamp_ns': stamp_ns,
             'mode': mode,
-            'coasting': bool(state.coasting) if state is not None else None,
-            'source_age_s': (float(state.source_age_s)
-                             if state is not None else None),
             'measurement_error': error,
-        }
-        if state is not None:
+        })
+        if record.get('valid'):
             planar, yaw = pose_error(
-                state.position_m, state.yaw_rad, label.center_m,
-                label.yaw_rad)
+                record['position_m'], math.radians(record['yaw_deg']),
+                label.center_m, label.yaw_rad)
             record['tracker_mm'] = planar
             record['tracker_yaw_deg'] = yaw
         if last_pose is not None:
