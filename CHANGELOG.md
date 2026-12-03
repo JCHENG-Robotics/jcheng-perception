@@ -8,6 +8,18 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist kinematic package, j4 extension (2026-12-03): six new fixed-board poses
+  at j4 65-89 deg (commanded motion, operator-authorized) merged with the
+  seven 2026-12-03 poses refit the 23-parameter package over 13 poses: board
+  spread 43.46 mm -> **4.32 mm** (0.62 deg), leave-one-out max **5.10 mm**
+  (0.97 deg). `config/wrist_kinematics_piper_x.yaml` and the
+  `wrist_camera_left` matrix in `config/cell_piper_x.yaml` are updated
+  together (`calib_flange_left_wrist_20261203_j4band`). The a4/d5 corrections
+  move (-21 -> -7 mm, -0.8 -> +3.3 mm), which is what the 7-pose set could not
+  explain. j4 57-89 deg is measured; 55-56 deg is still extrapolation (the
+  board leaves the wrist frame below j4 57); the P3 two-view tray re-test
+  (<= 15 mm) is not re-run yet. Evidence
+  `evidence/kinematic_20261203/j4ext_20261203/`.
 - Camera preview removed (2026-12-03): the independent operator preview
   service (`deploy/preview/`, its `systemd --user` unit and
   `tests/test_camera_preview.py`) is retired, together with the

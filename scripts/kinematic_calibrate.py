@@ -117,18 +117,20 @@ def _pack(zeros, deltas, handeye, board):
     ])
 
 
-def _unpack(vector):
+def _unpack(vector, board_fixed=None):
     zeros = vector[0:6]
     deltas = vector[6:11]
     handeye = _transform(Rotation.from_rotvec(vector[14:17]).as_matrix(),
                          vector[11:14])
+    if board_fixed is not None:
+        return zeros, deltas, handeye, board_fixed
     board = _transform(Rotation.from_rotvec(vector[20:23]).as_matrix(),
                        vector[17:20])
     return zeros, deltas, handeye, board
 
 
-def _residual(vector, poses, links, init_vector, prior):
-    zeros, deltas, handeye, board = _unpack(vector)
+def _residual(vector, poses, links, init_vector, prior, board_fixed=None):
+    zeros, deltas, handeye, board = _unpack(vector, board_fixed)
     residuals = []
     for pose in poses:
         joints = np.radians(np.asarray(pose['joints_deg'], dtype=np.float64))
@@ -138,10 +140,12 @@ def _residual(vector, poses, links, init_vector, prior):
         delta = np.linalg.inv(board) @ estimate
         residuals.extend(delta[:3, 3])
         residuals.extend(Rotation.from_matrix(delta[:3, :3]).as_rotvec())
-    # Weak priors pin the gauge (joint1 zero vs board yaw, hand-eye vs board).
+    # Weak priors pin the remaining gauge (joint1 zero vs board yaw,
+    # hand-eye vs board).
     residuals.extend(zeros * prior['zero'])
     residuals.extend(deltas * prior['length'])
-    # Pin the hand-eye toward its prior; the board pose stays free.
+    # Pin the hand-eye toward its prior; the board pose stays free unless the
+    # caller fixed it from an absolute measurement.
     residuals.extend((vector[11:17] - init_vector[11:17]) * prior['handeye'])
     return np.asarray(residuals, dtype=np.float64)
 
@@ -162,15 +166,24 @@ def _spread(poses, links, zeros, deltas, handeye, board):
     return float(np.max(positions)), float(np.max(rotations))
 
 
-def fit(poses, links, handeye_init, prior=None):
-    """Fit the kinematic parameters; returns a result dict and the vector."""
+def fit(poses, links, handeye_init, prior=None, board_fixed=None):
+    """Fit the kinematic parameters; returns a result dict and the vector.
+
+    ``board_fixed`` (4x4, base frame) anchors the board pose from an absolute
+    measurement instead of leaving it free. That removes the gauge freedom a
+    free board pose carries: without it a constant translation of the whole
+    chain is absorbed into the board and the fit cannot see it.
+    """
     if len(poses) < 5:
         raise KinematicError('at least 5 poses are required')
     # Weak priors only pin the gauge (joint1 zero vs board yaw); stronger
     # weights dominate the data and bias the fit.
     prior = prior or {'zero': 0.02, 'length': 0.02, 'handeye': 0.02}
-    board_init = _initial_board(poses, links, handeye_init)
+    board_init = (board_fixed if board_fixed is not None
+                  else _initial_board(poses, links, handeye_init))
     init_vector = _pack(np.zeros(6), np.zeros(5), handeye_init, board_init)
+    if board_fixed is not None:
+        init_vector = init_vector[:17]
     lower = np.concatenate([
         np.full(6, -0.15), np.full(5, -0.04),
         np.full(3, -0.15), np.full(3, -0.80),
@@ -181,19 +194,21 @@ def fit(poses, links, handeye_init, prior=None):
         np.full(3, 0.15), np.full(3, 0.80),
         np.full(3, 0.60), np.full(3, math.pi),
     ])
+    if board_fixed is not None:
+        lower, upper = lower[:17], upper[:17]
     solution = least_squares(
         _residual, init_vector, bounds=(lower, upper),
-        args=(poses, links, init_vector, prior), loss='soft_l1',
+        args=(poses, links, init_vector, prior, board_fixed), loss='soft_l1',
         f_scale=0.01, max_nfev=4000, x_scale='jac', verbose=0)
-    zeros, deltas, handeye, board = _unpack(solution.x)
+    zeros, deltas, handeye, board = _unpack(solution.x, board_fixed)
     nominal_zeros = np.zeros(6)
     nominal_deltas = np.zeros(5)
     before = _spread(poses, links, nominal_zeros, nominal_deltas,
-                     handeye_init, _initial_board(poses, links,
-                                                  handeye_init))
+                     handeye_init, board_init)
     after = _spread(poses, links, zeros, deltas, handeye, board)
     result = {
         'poses': len(poses),
+        'board_fixed': board_fixed is not None,
         'cost': float(solution.cost),
         'optimality': float(solution.optimality),
         'before': {'position_mm': before[0], 'rotation_deg': before[1]},
@@ -207,14 +222,14 @@ def fit(poses, links, handeye_init, prior=None):
     return result, solution.x
 
 
-def leave_one_out(poses, links, handeye_init, prior=None):
+def leave_one_out(poses, links, handeye_init, prior=None, board_fixed=None):
     """Fit on N-1 poses and score the held-out pose against the board."""
     errors = []
     for index in range(len(poses)):
         train = [pose for i, pose in enumerate(poses) if i != index]
         if len(train) < 3:
             continue
-        result, _ = fit(train, links, handeye_init, prior)
+        result, _ = fit(train, links, handeye_init, prior, board_fixed)
         zeros = np.radians(np.asarray(result['zeros_deg'], dtype=np.float64))
         deltas = np.asarray(result['length_delta_mm'], dtype=np.float64) / 1e3
         handeye = np.asarray(result['T_flange_cam'],
@@ -247,6 +262,11 @@ def main(argv=None):
         'handeye_result.json'))
     parser.add_argument('--pnp', default='pnp.jsonl')
     parser.add_argument('--result', default='kinematic_result.json')
+    parser.add_argument('--board-base', default=None,
+                        help='fix the board pose in the base frame from an '
+                             'absolute measurement: "x,y,z,yaw_deg" (metres, '
+                             'degrees). Removing this gauge freedom is what '
+                             'lets a constant chain offset be fitted.')
     parser.add_argument('--no-holdout', action='store_true')
     args = parser.parse_args(argv)
     links, _ = load_links(args.system_root, args.kinematics)
@@ -261,9 +281,18 @@ def main(argv=None):
                 poses.append(json.loads(line))
     if len(poses) < 5:
         raise SystemExit('need at least 5 poses, got {}'.format(len(poses)))
-    result, _ = fit(poses, links, handeye)
+    board_fixed = None
+    if args.board_base:
+        values = [float(value) for value in args.board_base.split(',')]
+        if len(values) != 4:
+            raise SystemExit('--board-base needs "x,y,z,yaw_deg"')
+        board_fixed = _transform(
+            Rotation.from_euler('z', math.radians(values[3])).as_matrix(),
+            values[:3])
+    result, _ = fit(poses, links, handeye, board_fixed=board_fixed)
     if not args.no_holdout:
-        result['holdout'] = leave_one_out(poses, links, handeye)
+        result['holdout'] = leave_one_out(
+            poses, links, handeye, board_fixed=board_fixed)
         result['holdout_max_mm'] = max(
             item['position_mm'] for item in result['holdout'])
         result['holdout_max_deg'] = max(
