@@ -132,6 +132,23 @@ def test_top_observation_recovers_yaw_under_a_gripper_occlusion() -> None:
     assert np.linalg.norm(observation.position_base - center) <= 0.025
 
 
+def _plane_depth_image(shape, intrinsics, cell_from_camera, height):
+    """Camera-frame z (metres) of the tray plane for every pixel."""
+    transform = np.asarray(cell_from_camera, dtype=np.float64)
+    matrix = np.asarray(intrinsics, dtype=np.float64)
+    rows, cols = shape
+    us, vs = np.meshgrid(np.arange(cols, dtype=np.float64),
+                         np.arange(rows, dtype=np.float64))
+    directions = np.stack([
+        (us - matrix[0, 2]) / matrix[0, 0],
+        (vs - matrix[1, 2]) / matrix[1, 1],
+        np.ones_like(us)], axis=-1)
+    rays = directions @ transform[:3, :3].T          # cell-frame direction
+    origin = transform[:3, 3]
+    scale = (height - origin[2]) / rays[..., 2]
+    return scale                                     # camera-frame z = s
+
+
 def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     specs, _ = load_servo_configs(SERVO_CONFIG)
     spec = specs["wrist_305"]
@@ -216,7 +233,9 @@ def test_wrist_observation_yaw_uses_the_cell_plane_on_an_oblique_view() -> None:
     _draw_rect(image, top.intrinsics, cell_from_camera, center, yaw,
                length=LENGTH, width=WIDTH + 0.030, offset_y=0.015,
                color=(235, 225, 220))
-    depth = np.zeros((480, 640), np.float32)
+    depth = (_plane_depth_image((480, 640), top.intrinsics,
+                                cell_from_camera, HEIGHT)
+             / 0.001).astype(np.float32)
     observation = wrist_observation(
         image,
         depth,
@@ -253,7 +272,9 @@ def test_wrist_observation_votes_the_long_axis_on_a_short_visible_band() -> None
                length=0.068, width=WIDTH + 0.030, color=(25, 25, 28),
                offset_x=-0.034 * math.cos(yaw),
                offset_y=-0.034 * math.sin(yaw))
-    depth = np.zeros((480, 640), np.float32)
+    depth = (_plane_depth_image((480, 640), spec.intrinsics,
+                                cell_from_camera, HEIGHT)
+             / 0.001).astype(np.float32)
     observation = wrist_observation(
         image,
         depth,
@@ -287,7 +308,9 @@ def test_wrist_observation_honours_a_long_axis_hint() -> None:
                length=0.068, width=WIDTH + 0.030, color=(25, 25, 28),
                offset_x=-0.034 * math.cos(yaw),
                offset_y=-0.034 * math.sin(yaw))
-    depth = np.zeros((480, 640), np.float32)
+    depth = (_plane_depth_image((480, 640), spec.intrinsics,
+                                cell_from_camera, HEIGHT)
+             / 0.001).astype(np.float32)
     observation = wrist_observation(
         image,
         depth,
@@ -554,3 +577,27 @@ def test_wrist_observation_fits_the_plane_of_a_grid_tray() -> None:
     assert observation.detection_score == 0.9
     assert abs(observation.position_base[2] - HEIGHT) <= 0.005
     assert np.linalg.norm(observation.position_base - center) <= 0.006
+
+
+def test_wrist_observation_rejects_a_view_without_a_depth_plane() -> None:
+    """No usable depth plane is a rejected view, not a monocular target."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["wrist_305"]
+    cell_from_camera = np.array([
+        [1.0, 0.0, 0.0, 0.30],
+        [0.0, -1.0, 0.0, 0.00],
+        [0.0, 0.0, -1.0, 0.40],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+    center = np.array([0.30, 0.00, HEIGHT])
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, 0.10)
+    with pytest.raises(ServoObservationError, match="refusing the monocular"):
+        wrist_observation(
+            image,
+            np.zeros((480, 640), np.float32),
+            camera_matrix=spec.intrinsics,
+            distortion=np.zeros(5),
+            cell_from_camera=cell_from_camera,
+            depth_scale_m=0.001,
+            height_m=HEIGHT,
+        )
