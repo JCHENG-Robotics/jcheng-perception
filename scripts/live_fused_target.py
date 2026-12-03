@@ -83,16 +83,45 @@ def _open(ob, serial):
     raise SystemExit("camera {} not found (present: {})".format(serial, present))
 
 
-def _decode_color(ob, frame):
+def _decode_color(ob, frame, tap=None):
     import cv2
 
     buffer = np.frombuffer(frame.get_data(), dtype=np.uint8)
     if frame.get_format() == ob.OBFormat.MJPG:
+        if tap is not None:
+            tap.publish(buffer)
         image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
         if image is None:
             raise SystemExit("cannot decode the MJPG colour frame")
         return image
     return buffer.reshape(frame.get_height(), frame.get_width(), 3)
+
+
+class _JpegTap:
+    """Re-publish the camera's own MJPG frames for the preview service.
+
+    The Orbbec SDK owns a device exclusively, so the operator preview service
+    cannot open the camera while this producer runs. The SDK colour frame is
+    already JPEG (MJPG profile), so the bytes are written as-is to a shared
+    file (tmpfs) that the preview service relays while its own pipeline is
+    busy. Best-effort: a write failure never affects the servo stream.
+    """
+
+    def __init__(self, directory, name):
+        self.directory = Path(directory).expanduser()
+        self.name = name
+        self.path = self.directory / (name + ".jpg")
+        self.frames = 0
+
+    def publish(self, buffer) -> None:
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            tmp = self.directory / (self.name + ".jpg.tmp")
+            tmp.write_bytes(bytes(buffer))
+            os.replace(tmp, self.path)
+            self.frames += 1
+        except OSError:
+            pass
 
 
 def _state_from_json(path):
@@ -213,6 +242,10 @@ def main(argv=None) -> int:
                         help="debug: use only one view")
     parser.add_argument("--debug-dir", default=None,
                         help="save colour/depth frames for bring-up")
+    parser.add_argument("--preview-jpeg", default=None,
+                        help="directory for <top|wrist>.jpg taps (shared with "
+                             "the operator preview service while it cannot "
+                             "open the SDK-owned camera)")
     parser.add_argument("--view-log", default=None,
                         help="write one JSONL record per frame with the top "
                              "and wrist observations (accepted or rejected)")
@@ -293,6 +326,10 @@ def main(argv=None) -> int:
                        if args.tracker_log else out_path.with_suffix(
                            out_path.suffix + ".tracker.jsonl"))
         shadow_log = open(shadow_path, "w", encoding="utf-8")
+    preview_top = preview_wrist = None
+    if args.preview_jpeg:
+        preview_top = _JpegTap(args.preview_jpeg, "top")
+        preview_wrist = _JpegTap(args.preview_jpeg, "wrist")
 
     def _shadow(record):
         if shadow_log is None:
@@ -350,8 +387,8 @@ def main(argv=None) -> int:
                 except Exception as error:
                     print("state refresh rejected:", error, flush=True)
                     continue
-            top_color = _decode_color(ob, top_frame)
-            wrist_color = _decode_color(ob, wrist_frame)
+            top_color = _decode_color(ob, top_frame, preview_top)
+            wrist_color = _decode_color(ob, wrist_frame, preview_wrist)
             wrist_depth = np.frombuffer(
                 wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
                     wrist_depth_frame.get_height(),

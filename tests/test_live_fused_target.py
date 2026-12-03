@@ -63,3 +63,23 @@ def test_camera_pose_rejects_a_joint_order_mismatch() -> None:
         module._camera_pose(
             _args(), _FakeKinematics(), _FakeChain(), registry, None,
             (list(JOINTS)[:5], [0.0] * 5))
+
+
+def test_jpeg_tap_writes_the_frame_atomically(tmp_path) -> None:
+    module = _load_script()
+    tap = module._JpegTap(tmp_path / "preview", "top")
+    tap.publish(b"\xff\xd8first")
+    assert tap.path.read_bytes() == b"\xff\xd8first"
+    tap.publish(b"\xff\xd8second")
+    assert tap.path.read_bytes() == b"\xff\xd8second"
+    assert tap.frames == 2
+    assert list(tap.directory.glob("*.tmp")) == []
+
+
+def test_jpeg_tap_never_raises_on_a_write_failure(tmp_path) -> None:
+    module = _load_script()
+    blocker = tmp_path / "blocked"
+    blocker.write_text("not a directory", encoding="utf-8")
+    tap = module._JpegTap(blocker, "top")
+    tap.publish(b"data")  # best-effort: the servo stream never depends on it
+    assert tap.frames == 0
