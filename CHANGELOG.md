@@ -15,6 +15,12 @@ their original narrative order.
   while the producer runs; the preview service relays this file instead and
   keeps serving its own pipeline otherwise. No extra capture, no re-encode:
   the SDK colour profile is already MJPG.
+- Preview hand-off (2026-12-03): the producer writes `<DIR>/perception-owner`
+  (its PID) before opening the SDK and removes it on exit; the preview service
+  releases its pipelines while the file exists (a stale PID is cleaned) and
+  returns to the device when it disappears. `_open_pipelines` retries the SDK
+  start for 10 s, so a running preview service yields instead of blocking the
+  producer.
 - Calibrated wrist chain P3 re-test (2026-12-03): with the calibrated chain
   active (A/B shift -40.9/-5.4 mm on the same pose), the top-vs-wrist tray
   distance is still 52.6 mm at a P3-like pose (24/27 both-view frames, 0 %

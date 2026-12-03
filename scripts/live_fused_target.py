@@ -124,6 +124,49 @@ class _JpegTap:
             pass
 
 
+def _open_pipelines(ob, args, top_device, wrist_device, timeout_s=10.0):
+    """Start both SDK pipelines, retrying while the preview service yields.
+
+    The preview service polls ``<preview dir>/perception-owner`` and releases
+    its devices when this producer starts; the retry window covers that
+    hand-off. A pipeline that failed to start is recreated, not reused.
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        top = wrist = None
+        try:
+            top = ob.Pipeline(top_device)
+            wrist = ob.Pipeline(wrist_device)
+            top_config = ob.Config()
+            wrist_config = ob.Config()
+            top_config.enable_stream(
+                top.get_stream_profile_list(
+                    ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
+                        640, 480, ob.OBFormat.MJPG, 30))
+            wrist_config.enable_stream(
+                wrist.get_stream_profile_list(
+                    ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
+                        640, 480, ob.OBFormat.MJPG, 30))
+            wrist_config.enable_stream(
+                wrist.get_stream_profile_list(
+                    ob.OBSensorType.DEPTH_SENSOR).get_video_stream_profile(
+                        640, 480, ob.OBFormat.Y16, 30))
+            wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
+            top.start(top_config)
+            wrist.start(wrist_config)
+            return top, wrist, top_config, wrist_config
+        except Exception:
+            for pipeline in (top, wrist):
+                if pipeline is not None:
+                    try:
+                        pipeline.stop()
+                    except Exception:  # noqa: BLE001 - a dead pipeline
+                        pass
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1.0)
+
+
 def _state_from_json(path):
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if "joints_deg" in payload:
@@ -296,23 +339,6 @@ def main(argv=None) -> int:
     ob = _load_sdk()
     top_device = _open(ob, args.top_serial)
     wrist_device = _open(ob, args.wrist_serial)
-    top_pipeline = ob.Pipeline(top_device)
-    wrist_pipeline = ob.Pipeline(wrist_device)
-    top_config = ob.Config()
-    wrist_config = ob.Config()
-    top_profiles = top_pipeline.get_stream_profile_list(
-        ob.OBSensorType.COLOR_SENSOR)
-    top_config.enable_stream(top_profiles.get_video_stream_profile(
-        640, 480, ob.OBFormat.MJPG, 30))
-    wrist_profiles = wrist_pipeline.get_stream_profile_list(
-        ob.OBSensorType.COLOR_SENSOR)
-    wrist_config.enable_stream(wrist_profiles.get_video_stream_profile(
-        640, 480, ob.OBFormat.MJPG, 30))
-    wrist_depth_profiles = wrist_pipeline.get_stream_profile_list(
-        ob.OBSensorType.DEPTH_SENSOR)
-    wrist_config.enable_stream(wrist_depth_profiles.get_video_stream_profile(
-        640, 480, ob.OBFormat.Y16, 30))
-    wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
     out_path = Path(args.out)
     view_log = None
     if args.view_log:
@@ -327,9 +353,16 @@ def main(argv=None) -> int:
                            out_path.suffix + ".tracker.jsonl"))
         shadow_log = open(shadow_path, "w", encoding="utf-8")
     preview_top = preview_wrist = None
+    owner_path = None
     if args.preview_jpeg:
         preview_top = _JpegTap(args.preview_jpeg, "top")
         preview_wrist = _JpegTap(args.preview_jpeg, "wrist")
+        preview_dir = Path(args.preview_jpeg).expanduser()
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        # Hand-off request: the preview service releases its SDK pipelines
+        # while this file exists, then relays the tap files instead.
+        owner_path = preview_dir / "perception-owner"
+        owner_path.write_text(str(os.getpid()), encoding="utf-8")
 
     def _shadow(record):
         if shadow_log is None:
@@ -347,9 +380,10 @@ def main(argv=None) -> int:
     count = 0
     frame_index = 0
     last_target = None
+    top_pipeline = wrist_pipeline = None
     try:
-        top_pipeline.start(top_config)
-        wrist_pipeline.start(wrist_config)
+        top_pipeline, wrist_pipeline, _, _ = _open_pipelines(
+            ob, args, top_device, wrist_device)
         while True:
             # Deadline pacing: frame processing (segmentation + fusion) is
             # part of the period, not an addition to it, so a 5 Hz stream
@@ -549,9 +583,16 @@ def main(argv=None) -> int:
         if shadow_log is not None:
             shadow_log.close()
         for pipeline in (top_pipeline, wrist_pipeline):
+            if pipeline is None:
+                continue
             try:
                 pipeline.stop()
             except Exception:  # a pipeline that never started may raise
+                pass
+        if owner_path is not None:
+            try:
+                owner_path.unlink()
+            except OSError:
                 pass
     print("wrote {} fused targets to {}".format(count, out_path))
     return 0 if count else 1

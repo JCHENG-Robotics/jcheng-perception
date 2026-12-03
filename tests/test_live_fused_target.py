@@ -83,3 +83,49 @@ def test_jpeg_tap_never_raises_on_a_write_failure(tmp_path) -> None:
     tap = module._JpegTap(blocker, "top")
     tap.publish(b"data")  # best-effort: the servo stream never depends on it
     assert tap.frames == 0
+
+
+def test_open_pipelines_retries_while_the_preview_yields(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    module = _load_script()
+    monkeypatch.setattr(module.time, "sleep", lambda _s: None)
+    attempts = {"start": 0}
+
+    class _Profiles:
+        def get_video_stream_profile(self, *args):
+            return SimpleNamespace(width=640, height=480)
+
+    class _Config:
+        def enable_stream(self, _profile):
+            pass
+
+        def set_align_mode(self, _mode):
+            pass
+
+    class _Pipeline:
+        def __init__(self, _device):
+            self.started = False
+
+        def get_stream_profile_list(self, _sensor):
+            return _Profiles()
+
+        def start(self, _config):
+            attempts["start"] += 1
+            if attempts["start"] == 1:
+                raise RuntimeError("device busy")
+            self.started = True
+
+        def stop(self):
+            self.started = False
+
+    ob = SimpleNamespace(
+        Pipeline=_Pipeline,
+        Config=_Config,
+        OBSensorType=SimpleNamespace(COLOR_SENSOR=1, DEPTH_SENSOR=2),
+        OBFormat=SimpleNamespace(MJPG="MJPG", Y16="Y16"),
+        OBAlignMode=SimpleNamespace(SW_MODE="SW"),
+    )
+    top, wrist, _, _ = module._open_pipelines(ob, None, "top", "wrist")
+    assert top.started and wrist.started
+    assert attempts["start"] == 3  # one busy top start, then top+wrist
