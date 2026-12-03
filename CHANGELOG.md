@@ -8,6 +8,8 @@ their original narrative order.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-03
+
 - Wrist kinematic calibration (2026-12-03): `scripts/kinematic_calibrate.py`
   fits 6 joint zeros, 5 link-length corrections, the flange->camera transform
   and one fixed board pose over fixed-board captures (scipy least squares,
@@ -55,6 +57,7 @@ their original narrative order.
   calibration error and/or a view-dependent wrist plane-fit bias. P3's fix is
   a proper hand-eye recalibration (known board, TSAI, several arm poses).
   The top-primary decision stands; the wrist metric is Unverified.
+
 
 - Two-view metric at four tray poses (2026-12-03): one hand-guided arm pose,
   four operator-placed tray poses, camera-only. Top-vs-wrist distance medians
