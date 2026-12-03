@@ -471,3 +471,39 @@ def test_top_observation_falls_back_when_the_prior_is_stale() -> None:
         position_prior=stale_prior,
     )
     assert np.linalg.norm(observation.position_base - center) <= 0.01
+
+
+def test_corner_depth_rejects_sentinels_and_out_of_frame_corners() -> None:
+    from jcheng_perception_core.servo_observation import _sample_corner_depth
+
+    depth = np.full((480, 640), 1572.0, dtype=np.float32)
+    assert _sample_corner_depth(depth, 320, 240, 0.0001) == pytest.approx(0.1572)
+    # A corner outside the frame must not read almost a whole column through
+    # Python's negative slicing (the old depth[0:-k] bug).
+    assert math.isnan(_sample_corner_depth(depth, -5.0, 240.0, 0.0001))
+    assert math.isnan(_sample_corner_depth(depth, 320.0, -8.0, 0.0001))
+    assert math.isnan(_sample_corner_depth(depth, 320.0, 480.0, 0.0001))
+    # The Orbbec invalid sentinel is not a measurement.
+    sentinel = np.full((480, 640), 65535.0, dtype=np.float32)
+    assert math.isnan(_sample_corner_depth(sentinel, 320, 240, 0.0001))
+    # Mixed sentinel + valid samples: the median comes from the valid ones.
+    mixed = np.full((480, 640), 65535.0, dtype=np.float32)
+    mixed[238:243, 318:323] = 1572.0
+    mixed[238, 318] = 65535.0
+    assert _sample_corner_depth(mixed, 320, 240, 0.0001) == pytest.approx(0.1572)
+
+
+def test_plane_corners_round_trip_through_the_projection_homography() -> None:
+    from jcheng_perception_core.servo_observation import _plane_corners
+
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["wrist_305"]
+    cell_from_camera = np.diag([1.0, -1.0, -1.0, 1.0])
+    cell_from_camera[:3, 3] = [0.30, 0.0, 0.40]
+    homography = projection_homography(spec.intrinsics, cell_from_camera, HEIGHT)
+    corners = np.array([[0.25, -0.04], [0.35, -0.04],
+                        [0.35, 0.04], [0.25, 0.04]])
+    query = np.column_stack([corners, np.ones(4)]) @ homography.T
+    pixels = query[:, :2] / query[:, 2:3]
+    recovered = _plane_corners(pixels, np.linalg.inv(homography))
+    assert np.allclose(recovered, corners, atol=1e-6)

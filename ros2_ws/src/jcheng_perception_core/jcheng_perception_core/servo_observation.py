@@ -390,6 +390,36 @@ def top_observation(
     )
 
 
+def _sample_corner_depth(depth, u, v, depth_scale_m: float) -> float:
+    """Median depth of a 5x5 patch around one corner, or NaN when unusable.
+
+    A corner outside the image is not a measurement. The patch is clamped to
+    the frame explicitly: Python's negative slicing made a corner at y < 0
+    read almost a whole column (``depth[0:-k]``). The Orbbec invalid sentinel
+    (65535) and zeros are dropped, not treated as far-away depth.
+    """
+    height, width = depth.shape[:2]
+    x = int(round(u))
+    y = int(round(v))
+    if not (0 <= x < width and 0 <= y < height):
+        return float('nan')
+    patch = depth[max(0, y - 2):min(height, y + 3),
+                  max(0, x - 2):min(width, x + 3)]
+    valid = patch[np.isfinite(patch) & (patch > 0) & (patch < 65535)]
+    if valid.size == 0:
+        return float('nan')
+    return float(np.median(valid)) * float(depth_scale_m)
+
+
+def _plane_corners(points, homography_inverse) -> np.ndarray:
+    """Back-project undistorted pixel corners onto the ``height_m`` plane."""
+    query = np.column_stack(
+        [np.asarray(points, dtype=np.float64),
+         np.ones(len(points))]) @ np.asarray(
+             homography_inverse, dtype=np.float64).T
+    return query[:, :2] / query[:, 2:3]
+
+
 def wrist_observation(
     color,
     depth,
@@ -436,12 +466,7 @@ def wrist_observation(
 
     heights = []
     for u, v in pixels:
-        x = int(round(u))
-        y = int(round(v))
-        patch = depth[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
-        valid = patch[np.isfinite(patch) & (patch > 0)]
-        heights.append(float(np.median(valid)) * depth_scale_m
-                       if valid.size else float('nan'))
+        heights.append(_sample_corner_depth(depth, u, v, depth_scale_m))
     valid_count = sum(1 for value in heights if math.isfinite(value))
     fallback = valid_count < 3
     if not fallback:
@@ -467,9 +492,10 @@ def wrist_observation(
     if fallback:
         homography = projection_homography(matrix, np.asarray(
             cell_from_camera, dtype=np.float64), float(height_m))
-        query = np.column_stack([box, np.ones(4)]) @ np.linalg.inv(
-            homography).T
-        cell = query[:, :2] / query[:, 2:3]
+        # The homography assumes undistorted normalized coordinates (the top
+        # view undistorts first); the raw min-area-rect corners would bias the
+        # fallback by the distortion.
+        cell = _plane_corners(pixels, np.linalg.inv(homography))
         center = cell.mean(axis=0)
         center = np.array([center[0], center[1], float(height_m)])
         sigma_xy = 0.006
