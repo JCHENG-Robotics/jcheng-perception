@@ -131,15 +131,15 @@ tools:
     evidence: evidence/kinematic_20261203/README.md
     verification: Partially verified
     matrix:                     # T_flange_link_camera (OpenCV optical frame)
-      - [0.998237, 0.058208, 0.011576, -0.011569]
-      - [-0.056923, 0.883886, 0.464225, -0.055554]
-      - [0.016790, -0.464066, 0.885642, 0.034449]
-      - [0.0, 0.0, 0.0, 1.0]
+      - [0.998240, 0.058163, 0.011550, -0.011564]
+      - [-0.056872, 0.883890, 0.464223, -0.055561]
+      - [0.016792, -0.464063, 0.885643, 0.034457]
+      - [0.000000, 0.000000, 0.000000, 1.000000]
     residual:
-      translation_rms_mm: 4.32
+      translation_rms_mm: 4.31
       rotation_rms_deg: 0.62
-      held_out_max_mm: 5.1
-      samples: 13
+      held_out_max_mm: 4.8
+      samples: 16
     note: >
       Gemini 305 at the left wrist. This is the flange->camera matrix of the
       2026-12-03 working-range kinematic package (joint zeros + link lengths

@@ -16,8 +16,8 @@ their original narrative order.
   `wrist_camera_left` matrix in `config/cell_piper_x.yaml` are updated
   together (`calib_flange_left_wrist_20261203_j4band`). The a4/d5 corrections
   move (-21 -> -7 mm, -0.8 -> +3.3 mm), which is what the 7-pose set could not
-  explain. j4 55-64 deg is still extrapolation (the board leaves the wrist
-  frame below j4 65 at this board position); the P3 two-view tray re-test
+  explain. j4 57-89 deg is measured; 55-56 deg is still extrapolation (the
+  board leaves the wrist frame below j4 57); the P3 two-view tray re-test
   (<= 15 mm) is not re-run yet. Evidence
   `evidence/kinematic_20261203/j4ext_20261203/`.
 - Preview hand-off hardening (2026-12-03): the preview service re-checks the
