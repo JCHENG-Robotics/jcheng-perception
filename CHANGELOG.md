@@ -8,6 +8,14 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Operator preview service (2026-12-03): `deploy/preview/` versions the
+  operator-side camera preview service that the Studio PiPER overview uses —
+  `camera_preview.py` (Orbbec SDK colour + V4L2, MJPEG on 127.0.0.1:8082,
+  camera/relay-only modes), `camera_preview_supervisor.sh` (starts the mode
+  the producer's request file asks for) and the `systemd --user` unit. The
+  deployment of record stays on the Orin under `~/Projects/piper-collection/`;
+  this copy exists so the camera-sharing protocol and the mode logic are
+  reviewable and tested (`tests/test_camera_preview.py`).
 - Wrist tray audit (2026-12-03): the P3 two-view residual (52.6 mm) is the
   fixed-height monocular fallback, not a depth/plane fit — all 143 wrist
   records across the P3 captures and the retest carry the fallback constants
@@ -25,11 +33,16 @@ their original narrative order.
   keeps serving its own pipeline otherwise. No extra capture, no re-encode:
   the SDK colour profile is already MJPG.
 - Preview hand-off (2026-12-03): the producer writes `<DIR>/perception-owner`
-  (its PID) before opening the SDK and removes it on exit; the preview service
-  releases its pipelines while the file exists (a stale PID is cleaned) and
-  returns to the device when it disappears. `_open_pipelines` retries the SDK
-  start for 10 s, so a running preview service yields instead of blocking the
-  producer.
+  (its PID) before the first SDK call and removes it on exit. Device
+  enumeration opens UVC, so the request must land before `_open`; the Orbbec
+  SDK keeps the UVC handle for the life of the process, so the operator
+  preview service hands the camera over by switching its process to a
+  relay-only instance (`camera_preview.py` camera/relay modes plus a
+  supervisor loop; the relay instance serves `<DIR>/<name>.jpg`). Verified on
+  the Orin: camera mode -> producer starts (25 s, 10 Hz targets) -> relay mode
+  with both taps streaming (~10 fps) -> producer exits -> camera mode back.
+  A stale request (dead PID) is removed so a crashed producer cannot strand
+  the preview.
 - Calibrated wrist chain P3 re-test (2026-12-03): with the calibrated chain
   active (A/B shift -40.9/-5.4 mm on the same pose), the top-vs-wrist tray
   distance is still 52.6 mm at a P3-like pose (24/27 both-view frames, 0 %
