@@ -8,6 +8,19 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Two-view agreement logging and metric (2026-12-03): the live producer
+  accepts `--view-log` and writes one JSONL record per frame with the top and
+  wrist observations (pose, yaw, depth, sigma) or the rejection reason, before
+  fusion and before the wrist long-axis alignment. `scripts/eval_two_view.py`
+  pairs the views, reports the planar/yaw disagreement overall and per joint
+  pose (a > 5 deg joint change starts a new group), the signed cell-frame
+  dx/dy, the 30 mm/15 deg fusion gate and the P3 15 mm bound.
+  `docs/TWO_VIEW_METRIC.md` documents the 3-5 pose procedure. The log is
+  diagnostic only; it does not change the target, fusion or motion path. The
+  logging path was smoke-tested on the Orin (2 frames, top accepted, wrist
+  rejected with its footprint error). The real 3-5 pose dataset is not
+  collected yet.
+
 - Fused top+wrist camera shadow (2026-12-02): after the arm was hand-guided
   in teach to a working pose (no commanded motion), a 10 s run at 10 Hz
   produced 40 measured targets with `top_335l 0.30 / wrist_305 0.70`. The
