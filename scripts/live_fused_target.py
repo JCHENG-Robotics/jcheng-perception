@@ -452,7 +452,7 @@ def main(argv=None) -> int:
             wrist_color = wrist_depth = None
             depth_scale = 0.0
             reported_mm = 0.0
-            if wrist_depth_frame is not None:
+            if wrist_frame is not None and wrist_depth_frame is not None:
                 wrist_color = _decode_color(ob, wrist_frame, preview_wrist)
                 wrist_depth = np.frombuffer(
                     wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
