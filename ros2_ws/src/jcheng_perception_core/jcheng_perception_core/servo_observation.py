@@ -539,18 +539,14 @@ def wrist_observation(
             sigma_xy = 0.002 + 0.0015 * depth_m
             sigma_z = 0.002 + 0.01 * depth_m
     if fallback:
-        homography = projection_homography(matrix, np.asarray(
-            cell_from_camera, dtype=np.float64), float(height_m))
-        # The homography assumes undistorted normalized coordinates (the top
-        # view undistorts first); the raw min-area-rect corners would bias the
-        # fallback by the distortion.
-        cell = _plane_corners(pixels, np.linalg.inv(homography))
-        center = cell.mean(axis=0)
-        center = np.array([center[0], center[1], float(height_m)])
-        sigma_xy = 0.006
-        sigma_z = 0.006
-        depth_m = float(np.linalg.norm(
-            center - np.asarray(cell_from_camera, dtype=np.float64)[:3, 3]))
+        # Fail closed: the monocular homography fallback assumes the visible
+        # rectangle is the whole tray. On an oblique or cropped wrist view that
+        # assumption is what produced the 2026-12-03 tray misses (up to
+        # 166 mm), so a missing depth plane is a rejected view, not a target.
+        raise ServoObservationError(
+            "wrist depth plane unavailable ({} of {} grid samples agree with "
+            "the tray-top height); refusing the monocular rectangle".format(
+                len(inliers), len(samples)))
     sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
              for index in range(4)]
     index = int(np.argmax(sides))
@@ -610,9 +606,9 @@ def wrist_observation(
         sigma_z_m=sigma_z,
         capture_ns=capture_ns,
         frame_id_camera="wrist_camera_color_optical_frame",
-        detection_score=0.6 if fallback else 0.9,
+        detection_score=0.9,
         depth_m=depth_m,
-        occlusion_ratio=0.0 if not fallback else 0.4,
+        occlusion_ratio=0.0,
         orientation_sigma_rad=orientation_sigma,
     )
 
