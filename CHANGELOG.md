@@ -8,6 +8,14 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Operator preview service (2026-12-03): `deploy/preview/` versions the
+  operator-side camera preview service that the Studio PiPER overview uses —
+  `camera_preview.py` (Orbbec SDK colour + V4L2, MJPEG on 127.0.0.1:8082,
+  camera/relay-only modes), `camera_preview_supervisor.sh` (starts the mode
+  the producer's request file asks for) and the `systemd --user` unit. The
+  deployment of record stays on the Orin under `~/Projects/piper-collection/`;
+  this copy exists so the camera-sharing protocol and the mode logic are
+  reviewable and tested (`tests/test_camera_preview.py`).
 - Operator preview tap (2026-12-03): `live_fused_target.py --preview-jpeg DIR`
   re-publishes the camera's own MJPG colour frames (top and wrist) as
   `<DIR>/<top|wrist>.jpg` (atomic replace, best-effort). The Orbbec SDK owns a
