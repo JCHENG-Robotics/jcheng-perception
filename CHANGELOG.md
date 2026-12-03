@@ -8,6 +8,18 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist hand-eye recalibration tooling (2026-12-03): `scripts/handeye_calibrate.py`
+  takes static poses (one wrist frame + measured joints per pose), detects the
+  known 11x8 / 17 mm board with `findChessboardCornersSB`, solves the pose with
+  IPPE, and runs `cv2.calibrateHandEye` (TSAI) with the runtime kinematics and
+  the wrist intrinsics. It reports the fixed-board spread and the camera-axis
+  tilt gates. `docs/HANDEYE_RECALIBRATION.md` documents the supervised
+  procedure and the P3 re-test. A synthetic test recovers a known
+  flange->camera transform to < 1 mm / 0.5 deg; the board detection was
+  validated on the 2026-11-30 wrist board image (0.085 px reprojection). The
+  recalibration capture is pending; the top-primary decision and the
+  Unverified wrist metric stand until it is done.
+
 - P3 analysis correction (2026-12-03): the four captures each carried a
   different arm pose (joint1 18-51 deg, joint6 16 to -75 deg) as well as a
   different tray pose. Fitting `wrist - top = offset + k * (top - camera)`
