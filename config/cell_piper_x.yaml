@@ -126,28 +126,30 @@ tools:
     parent: flange_link
     child: wrist_camera_color_optical_frame
     method: hand_eye
-    calibration_id: calib_flange_left_wrist_20261130
-    date: "2026-11-30"
-    evidence: evidence/calibration_20261130_cell_frame/README.md
+    calibration_id: calib_flange_left_wrist_20261203_kinematic
+    date: "2026-12-03"
+    evidence: evidence/kinematic_20261203/README.md
     verification: Partially verified
     matrix:                     # T_flange_link_camera (OpenCV optical frame)
-      - [0.997079, 0.071270, 0.027478, -0.010096]
-      - [-0.076159, 0.900041, 0.429098, -0.058408]
-      - [0.005850, -0.429937, 0.902840, 0.037709]
+      - [0.998300, 0.057758, 0.007863, -0.011585]
+      - [-0.054774, 0.883366, 0.465472, -0.056655]
+      - [0.019939, -0.465111, 0.885028, 0.038557]
       - [0.0, 0.0, 0.0, 1.0]
     residual:
-      translation_rms_mm: 1.28
-      rotation_rms_deg: 0.54
-      held_out_max_mm: 3.12
-      samples: 225
+      translation_rms_mm: 1.75
+      rotation_rms_deg: 0.46
+      held_out_max_mm: 7.0
+      samples: 7
     note: >
-      Gemini 305 at the left wrist, TSAI eye-in-hand from 7 large-rotation
-      poses (j4 15.7-32.0 deg, j5 -10.1-18.0 deg) at 20 Hz. Chessboard PnP
-      (0.09 px median) plus URDF FK plus TSAI; the fixed board maps to one
-      base pose with 3.12 mm max / 1.28 mm RMS spread over 225 frames and
-      0.54 deg rotation spread. TSAI/PARK/HORAUD/DANIILIDIS agree within
-      1 mm; leave-one-segment-out varies by at most 1 mm. Measured optical
-      axis 25.5 deg from the flange z axis, not the nominal 30 deg mount.
-      The absolute board position differs from the top-camera chain by
-      40-50 mm; that gap is in the tape/FK world anchors, not in this
-      relative transform (see the evidence README).
+      Gemini 305 at the left wrist. This is the flange->camera matrix of the
+      2026-12-03 working-range kinematic package (joint zeros + link lengths
+      + this matrix), not a standalone TSAI solve. It must be used together
+      with config/wrist_kinematics_piper_x.yaml; the system planner keeps
+      the URDF/touch-point chain. Training board spread 1.75 mm / 0.46 deg
+      over 7 poses; leave-one-out 6.73 mm; held-out working-range poses
+      4.5/2.4/7.0 mm (nominal 26.0/18.6/37.1 mm). The fitted length
+      corrections (-34/-37/-21 mm) are not physical; they absorb
+      gravity/deflection, and the absolute scale is not identifiable from a
+      monocular board, so the package is applied as a unit. Held-out poses
+      cover j2 67-88 deg with j4 ~90 deg; the j4 58-74 region is not yet
+      covered.
