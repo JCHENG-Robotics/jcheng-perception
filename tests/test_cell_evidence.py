@@ -213,12 +213,13 @@ def test_tcp_and_wrist_tools_match_the_evidence():
     assert np.abs(tcp - _hom(np.eye(3), [0.0, 0.0, TOOL_OFFSET_M])).max() == 0.0
 
     kinematic = json.loads(
-        (KINEMATIC_EVIDENCE / 'kinematic_result.json').read_text())
+        (KINEMATIC_EVIDENCE / 'j4ext_20261203'
+         / 'kinematic_result_merged.json').read_text())
     wrist_tool = tools['wrist_camera_left']
     measured = np.array(kinematic['T_flange_cam']).reshape(4, 4)
     assert np.abs(wrist_tool.matrix - measured).max() <= 1e-5
     assert wrist_tool.calibration_id == (
-        'calib_flange_left_wrist_20261203_kinematic')
+        'calib_flange_left_wrist_20261203_j4band')
     axis = wrist_tool.matrix[:3, :3] @ np.array([0.0, 0.0, 1.0])
     tilt_deg = math.degrees(math.acos(float(np.clip(axis[2], -1.0, 1.0))))
     assert tilt_deg >= 25.0
