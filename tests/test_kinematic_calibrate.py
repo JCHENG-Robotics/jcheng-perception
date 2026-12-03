@@ -1,0 +1,92 @@
+"""Kinematic-calibration tests: synthetic parameter recovery."""
+
+import math
+import sys
+
+import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation
+
+from helpers import REPO_ROOT
+
+SCRIPTS = REPO_ROOT / 'scripts'
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+import kinematic_calibrate as kc  # noqa: E402
+
+PI = math.pi
+NOMINAL = [
+    {'xyz': np.array([0.0, 0.0, 0.123]),
+     'rpy': np.array([0.0, 0.0, PI])},
+    {'xyz': np.array([0.0, 0.0, 0.0]),
+     'rpy': np.array([-PI / 2, -3.005806, -PI])},
+    {'xyz': np.array([0.28503, 0.0, 0.0]),
+     'rpy': np.array([0.0, 0.0, 2.8380798])},
+    {'xyz': np.array([0.27364, 0.0, 0.0]),
+     'rpy': np.array([0.0, 0.0, 0.0806342])},
+    {'xyz': np.array([0.07466, 0.0, 0.0]),
+     'rpy': np.array([-PI / 2, PI / 2, 0.0])},
+    {'xyz': np.array([0.0, -0.035, 0.0]),
+     'rpy': np.array([PI / 2, 0.0, 0.0])},
+]
+TRUE_HANDEYE = np.array([
+    [0.9970785, 0.0712695, 0.0274781, -0.0100956],
+    [-0.0761588, 0.9000415, 0.4290981, -0.0584077],
+    [0.0058502, -0.4299372, 0.9028398, 0.0377085],
+    [0.0, 0.0, 0.0, 1.0],
+])
+TRUE_BOARD = np.eye(4)
+TRUE_BOARD[:3, 3] = [0.40, -0.07, 0.04]
+TRUE_ZEROS = np.radians([0.5, -1.0, 1.5, -0.8, 0.6, -0.4])
+TRUE_DELTAS = np.array([0.002, -0.003, 0.0015, -0.001, 0.002])
+
+
+def synthetic_poses(count=10, seed=5):
+    rng = np.random.default_rng(seed)
+    poses = []
+    for _ in range(count):
+        joints = np.radians([
+            rng.uniform(-30.0, 30.0), rng.uniform(40.0, 100.0),
+            rng.uniform(-100.0, -40.0), rng.uniform(50.0, 90.0),
+            rng.uniform(-20.0, 20.0), rng.uniform(-30.0, 30.0)])
+        true_flange = kc.fk(joints, NOMINAL, TRUE_ZEROS, TRUE_DELTAS)
+        cam_board = np.linalg.inv(true_flange @ TRUE_HANDEYE) @ TRUE_BOARD
+        poses.append({
+            'joints_deg': [float(value) for value in np.degrees(joints)],
+            'T_cam_board': [float(value) for value in cam_board.reshape(-1)],
+        })
+    return poses
+
+
+def test_fit_recovers_the_pose_model():
+    poses = synthetic_poses()
+    result, _ = kc.fit(poses, NOMINAL, TRUE_HANDEYE)
+    assert result['after']['position_mm'] < 0.5
+    assert result['after']['rotation_deg'] < 0.2
+    assert result['after']['position_mm'] <= result['before']['position_mm']
+    # The fitted zeros should be close to the synthetic offsets up to gauge
+    # (the board and hand-eye absorb a global rotation/translation).
+    recovered = np.radians(np.asarray(result['zeros_deg']))
+    assert np.max(np.abs(recovered - TRUE_ZEROS)) < np.radians(1.0)
+
+
+def test_fit_tolerates_a_handeye_offset():
+    poses = synthetic_poses()
+    offset = np.eye(4)
+    offset[:3, 3] = [0.015, -0.020, 0.010]
+    result, _ = kc.fit(poses, NOMINAL, TRUE_HANDEYE @ offset)
+    assert result['after']['position_mm'] < 1.0
+    assert result['after']['rotation_deg'] < 0.3
+
+
+def test_holdout_predicts_a_pose_it_was_not_fitted_on():
+    poses = synthetic_poses(count=9)
+    holdout = kc.leave_one_out(poses, NOMINAL, TRUE_HANDEYE)
+    assert len(holdout) == 9
+    assert max(item['position_mm'] for item in holdout) < 5.0
+    assert max(item['rotation_deg'] for item in holdout) < 1.0
+
+
+def test_fit_needs_enough_poses():
+    with pytest.raises(Exception):
+        kc.fit(synthetic_poses(count=4), NOMINAL, TRUE_HANDEYE)

@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Joint-zero and link-length calibration from fixed-board poses.
+
+The 2026-12-03 hand-eye attempt showed the residual is pose-dependent: a
+single tool transform cannot reconcile the poses, so the arm pose model
+itself is off. This tool fits the model that matters for the wrist view:
+
+* 6 joint zero offsets,
+* 5 link-length corrections (base height, upper arm, forearm, wrist offset,
+  flange offset),
+* the flange->camera transform,
+* one fixed board pose in the base frame,
+
+by minimising the disagreement of the board pose across all captures. The
+board must not move; the joint values come from the gateway state.
+
+It reads the same `pnp.jsonl` as `handeye_calibrate.py detect` (per pose:
+`joints_deg`, `T_cam_board`) and the runtime kinematics. Leave-one-out
+reports how well the fitted model predicts a pose it was not fitted on.
+
+    python3 scripts/kinematic_calibrate.py --dir /tmp/kc --system-root ~/jcheng-system
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_INTRINSICS = os.path.join(
+    ROOT, 'evidence', 'calibration_20261130_cell_frame',
+    'wrist_intrinsics_result.json')
+# (link index, xyz axis) whose length is adjustable:
+# base height z, upper arm x, forearm x, wrist offset x, flange offset y.
+LENGTH_LINKS = ((0, 2), (2, 0), (3, 0), (4, 0), (5, 1))
+
+
+class KinematicError(RuntimeError):
+    """Raised when the calibration data or model is unusable."""
+
+
+def load_links(system_root, kinematics=None):
+    """Return the nominal link list from the runtime kinematics."""
+    import yaml
+
+    path = kinematics or os.path.join(
+        str(system_root), 'configs', 'robots', 'piper_x', 'kinematics.yaml')
+    with open(path, encoding='utf-8') as handle:
+        payload = yaml.safe_load(handle)
+    links = []
+    for link in payload['links']:
+        links.append({
+            'xyz': np.asarray(link['xyz'], dtype=np.float64),
+            'rpy': np.asarray(link['rpy'], dtype=np.float64),
+        })
+    if len(links) != 6:
+        raise KinematicError('expected 6 links, got {}'.format(len(links)))
+    return links, payload
+
+
+def _rotation(rpy):
+    # System convention: Rz(yaw) @ Ry(pitch) @ Rx(roll) for (roll, pitch, yaw).
+    return Rotation.from_euler('xyz', rpy, degrees=False).as_matrix()
+
+
+def _transform(rotation, translation):
+    matrix = np.eye(4)
+    matrix[:3, :3] = rotation
+    matrix[:3, 3] = np.asarray(translation, dtype=np.float64)
+    return matrix
+
+
+def fk(joints_rad, links, zeros, deltas):
+    """Forward kinematics with joint zeros and link-length corrections."""
+    transform = np.eye(4)
+    for index, link in enumerate(links):
+        xyz = link['xyz'].copy()
+        for delta_index, (link_index, axis) in enumerate(LENGTH_LINKS):
+            if index == link_index:
+                xyz[axis] += deltas[delta_index]
+        origin = _transform(_rotation(link['rpy']), xyz)
+        motion = _transform(
+            _rotation([0.0, 0.0, joints_rad[index] + zeros[index]]),
+            np.zeros(3))
+        transform = transform @ origin @ motion
+    return transform
+
+
+def _initial_board(poses, links, handeye):
+    """Return the mean board pose under the nominal model."""
+    boards = []
+    for pose in poses:
+        joints = np.radians(np.asarray(pose['joints_deg'], dtype=np.float64))
+        cam_board = np.asarray(pose['T_cam_board'],
+                               dtype=np.float64).reshape(4, 4)
+        boards.append(fk(joints, links, np.zeros(6), np.zeros(5))
+                      @ handeye @ cam_board)
+    rotations = [board[:3, :3] for board in boards]
+    mean_rotation = Rotation.from_matrix(rotations).mean().as_matrix()
+    translation = np.mean([board[:3, 3] for board in boards], axis=0)
+    return _transform(mean_rotation, translation)
+
+
+def _pack(zeros, deltas, handeye, board):
+    return np.concatenate([
+        zeros, deltas, handeye[:3, 3],
+        Rotation.from_matrix(handeye[:3, :3]).as_rotvec(),
+        board[:3, 3],
+        Rotation.from_matrix(board[:3, :3]).as_rotvec(),
+    ])
+
+
+def _unpack(vector):
+    zeros = vector[0:6]
+    deltas = vector[6:11]
+    handeye = _transform(Rotation.from_rotvec(vector[14:17]).as_matrix(),
+                         vector[11:14])
+    board = _transform(Rotation.from_rotvec(vector[20:23]).as_matrix(),
+                       vector[17:20])
+    return zeros, deltas, handeye, board
+
+
+def _residual(vector, poses, links, init_vector, prior):
+    zeros, deltas, handeye, board = _unpack(vector)
+    residuals = []
+    for pose in poses:
+        joints = np.radians(np.asarray(pose['joints_deg'], dtype=np.float64))
+        cam_board = np.asarray(pose['T_cam_board'],
+                               dtype=np.float64).reshape(4, 4)
+        estimate = fk(joints, links, zeros, deltas) @ handeye @ cam_board
+        delta = np.linalg.inv(board) @ estimate
+        residuals.extend(delta[:3, 3])
+        residuals.extend(Rotation.from_matrix(delta[:3, :3]).as_rotvec())
+    # Weak priors pin the gauge (joint1 zero vs board yaw, hand-eye vs board).
+    residuals.extend(zeros * prior['zero'])
+    residuals.extend(deltas * prior['length'])
+    # Pin the hand-eye toward its prior; the board pose stays free.
+    residuals.extend((vector[11:17] - init_vector[11:17]) * prior['handeye'])
+    return np.asarray(residuals, dtype=np.float64)
+
+
+def _spread(poses, links, zeros, deltas, handeye, board):
+    """Return ``(position_spread_mm, rotation_spread_deg)``."""
+    positions = []
+    rotations = []
+    for pose in poses:
+        joints = np.radians(np.asarray(pose['joints_deg'], dtype=np.float64))
+        cam_board = np.asarray(pose['T_cam_board'],
+                               dtype=np.float64).reshape(4, 4)
+        estimate = fk(joints, links, zeros, deltas) @ handeye @ cam_board
+        delta = np.linalg.inv(board) @ estimate
+        positions.append(np.linalg.norm(delta[:3, 3]) * 1e3)
+        rotations.append(math.degrees(np.linalg.norm(
+            Rotation.from_matrix(delta[:3, :3]).as_rotvec())))
+    return float(np.max(positions)), float(np.max(rotations))
+
+
+def fit(poses, links, handeye_init, prior=None):
+    """Fit the kinematic parameters; returns a result dict and the vector."""
+    if len(poses) < 5:
+        raise KinematicError('at least 5 poses are required')
+    # Weak priors only pin the gauge (joint1 zero vs board yaw); stronger
+    # weights dominate the data and bias the fit.
+    prior = prior or {'zero': 0.02, 'length': 0.02, 'handeye': 0.02}
+    board_init = _initial_board(poses, links, handeye_init)
+    init_vector = _pack(np.zeros(6), np.zeros(5), handeye_init, board_init)
+    lower = np.concatenate([
+        np.full(6, -0.15), np.full(5, -0.04),
+        np.full(3, -0.15), np.full(3, -0.80),
+        np.full(3, -0.60), np.full(3, -math.pi),
+    ])
+    upper = np.concatenate([
+        np.full(6, 0.15), np.full(5, 0.04),
+        np.full(3, 0.15), np.full(3, 0.80),
+        np.full(3, 0.60), np.full(3, math.pi),
+    ])
+    solution = least_squares(
+        _residual, init_vector, bounds=(lower, upper),
+        args=(poses, links, init_vector, prior), loss='soft_l1',
+        f_scale=0.01, max_nfev=4000, x_scale='jac', verbose=0)
+    zeros, deltas, handeye, board = _unpack(solution.x)
+    nominal_zeros = np.zeros(6)
+    nominal_deltas = np.zeros(5)
+    before = _spread(poses, links, nominal_zeros, nominal_deltas,
+                     handeye_init, _initial_board(poses, links,
+                                                  handeye_init))
+    after = _spread(poses, links, zeros, deltas, handeye, board)
+    result = {
+        'poses': len(poses),
+        'cost': float(solution.cost),
+        'optimality': float(solution.optimality),
+        'before': {'position_mm': before[0], 'rotation_deg': before[1]},
+        'after': {'position_mm': after[0], 'rotation_deg': after[1]},
+        'zeros_deg': [float(value) for value in np.degrees(zeros)],
+        'length_delta_mm': [
+            float(value * 1e3) for value in deltas],
+        'T_flange_cam': [float(value) for value in handeye.reshape(-1)],
+        'T_base_board': [float(value) for value in board.reshape(-1)],
+    }
+    return result, solution.x
+
+
+def leave_one_out(poses, links, handeye_init, prior=None):
+    """Fit on N-1 poses and score the held-out pose against the board."""
+    errors = []
+    for index in range(len(poses)):
+        train = [pose for i, pose in enumerate(poses) if i != index]
+        if len(train) < 3:
+            continue
+        result, _ = fit(train, links, handeye_init, prior)
+        zeros = np.radians(np.asarray(result['zeros_deg'], dtype=np.float64))
+        deltas = np.asarray(result['length_delta_mm'], dtype=np.float64) / 1e3
+        handeye = np.asarray(result['T_flange_cam'],
+                             dtype=np.float64).reshape(4, 4)
+        board = np.asarray(result['T_base_board'],
+                           dtype=np.float64).reshape(4, 4)
+        pose = poses[index]
+        joints = np.radians(np.asarray(pose['joints_deg'], dtype=np.float64))
+        cam_board = np.asarray(pose['T_cam_board'],
+                               dtype=np.float64).reshape(4, 4)
+        estimate = fk(joints, links, zeros, deltas) @ handeye @ cam_board
+        delta = np.linalg.inv(board) @ estimate
+        errors.append({
+            'held_out': index,
+            'position_mm': float(np.linalg.norm(delta[:3, 3]) * 1e3),
+            'rotation_deg': float(math.degrees(np.linalg.norm(
+                Rotation.from_matrix(delta[:3, :3]).as_rotvec()))),
+        })
+    return errors
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dir', required=True)
+    parser.add_argument('--system-root', default=os.path.expanduser(
+        '~/01_Projects/jcheng-robotics/jcheng-system'))
+    parser.add_argument('--kinematics', default=None)
+    parser.add_argument('--handeye', default=os.path.join(
+        ROOT, 'evidence', 'calibration_20261130_cell_frame',
+        'handeye_result.json'))
+    parser.add_argument('--pnp', default='pnp.jsonl')
+    parser.add_argument('--result', default='kinematic_result.json')
+    parser.add_argument('--no-holdout', action='store_true')
+    args = parser.parse_args(argv)
+    links, _ = load_links(args.system_root, args.kinematics)
+    with open(args.handeye, encoding='utf-8') as handle:
+        handeye = np.asarray(json.load(handle)['T_flange_cam'],
+                             dtype=np.float64).reshape(4, 4)
+    poses = []
+    with open(os.path.join(args.dir, args.pnp), encoding='utf-8') as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                poses.append(json.loads(line))
+    if len(poses) < 5:
+        raise SystemExit('need at least 5 poses, got {}'.format(len(poses)))
+    result, _ = fit(poses, links, handeye)
+    if not args.no_holdout:
+        result['holdout'] = leave_one_out(poses, links, handeye)
+        result['holdout_max_mm'] = max(
+            item['position_mm'] for item in result['holdout'])
+        result['holdout_max_deg'] = max(
+            item['rotation_deg'] for item in result['holdout'])
+    with open(os.path.join(args.dir, args.result), 'w',
+              encoding='utf-8') as handle:
+        json.dump(result, handle, indent=2, sort_keys=True)
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()
