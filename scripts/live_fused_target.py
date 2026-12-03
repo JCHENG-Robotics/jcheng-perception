@@ -83,16 +83,88 @@ def _open(ob, serial):
     raise SystemExit("camera {} not found (present: {})".format(serial, present))
 
 
-def _decode_color(ob, frame):
+def _decode_color(ob, frame, tap=None):
     import cv2
 
     buffer = np.frombuffer(frame.get_data(), dtype=np.uint8)
     if frame.get_format() == ob.OBFormat.MJPG:
+        if tap is not None:
+            tap.publish(buffer)
         image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
         if image is None:
             raise SystemExit("cannot decode the MJPG colour frame")
         return image
     return buffer.reshape(frame.get_height(), frame.get_width(), 3)
+
+
+class _JpegTap:
+    """Re-publish the camera's own MJPG frames for the preview service.
+
+    The Orbbec SDK owns a device exclusively, so the operator preview service
+    cannot open the camera while this producer runs. The SDK colour frame is
+    already JPEG (MJPG profile), so the bytes are written as-is to a shared
+    file (tmpfs) that the preview service relays while its own pipeline is
+    busy. Best-effort: a write failure never affects the servo stream.
+    """
+
+    def __init__(self, directory, name):
+        self.directory = Path(directory).expanduser()
+        self.name = name
+        self.path = self.directory / (name + ".jpg")
+        self.frames = 0
+
+    def publish(self, buffer) -> None:
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            tmp = self.directory / (self.name + ".jpg.tmp")
+            tmp.write_bytes(bytes(buffer))
+            os.replace(tmp, self.path)
+            self.frames += 1
+        except OSError:
+            pass
+
+
+def _open_pipelines(ob, args, top_device, wrist_device, timeout_s=10.0):
+    """Start both SDK pipelines, retrying while the preview service yields.
+
+    The preview service polls ``<preview dir>/perception-owner`` and releases
+    its devices when this producer starts; the retry window covers that
+    hand-off. A pipeline that failed to start is recreated, not reused.
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        top = wrist = None
+        try:
+            top = ob.Pipeline(top_device)
+            wrist = ob.Pipeline(wrist_device)
+            top_config = ob.Config()
+            wrist_config = ob.Config()
+            top_config.enable_stream(
+                top.get_stream_profile_list(
+                    ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
+                        640, 480, ob.OBFormat.MJPG, 30))
+            wrist_config.enable_stream(
+                wrist.get_stream_profile_list(
+                    ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
+                        640, 480, ob.OBFormat.MJPG, 30))
+            wrist_config.enable_stream(
+                wrist.get_stream_profile_list(
+                    ob.OBSensorType.DEPTH_SENSOR).get_video_stream_profile(
+                        640, 480, ob.OBFormat.Y16, 30))
+            wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
+            top.start(top_config)
+            wrist.start(wrist_config)
+            return top, wrist, top_config, wrist_config
+        except Exception:
+            for pipeline in (top, wrist):
+                if pipeline is not None:
+                    try:
+                        pipeline.stop()
+                    except Exception:  # noqa: BLE001 - a dead pipeline
+                        pass
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1.0)
 
 
 def _state_from_json(path):
@@ -213,6 +285,10 @@ def main(argv=None) -> int:
                         help="debug: use only one view")
     parser.add_argument("--debug-dir", default=None,
                         help="save colour/depth frames for bring-up")
+    parser.add_argument("--preview-jpeg", default=None,
+                        help="directory for <top|wrist>.jpg taps (shared with "
+                             "the operator preview service while it cannot "
+                             "open the SDK-owned camera)")
     parser.add_argument("--view-log", default=None,
                         help="write one JSONL record per frame with the top "
                              "and wrist observations (accepted or rejected)")
@@ -263,23 +339,6 @@ def main(argv=None) -> int:
     ob = _load_sdk()
     top_device = _open(ob, args.top_serial)
     wrist_device = _open(ob, args.wrist_serial)
-    top_pipeline = ob.Pipeline(top_device)
-    wrist_pipeline = ob.Pipeline(wrist_device)
-    top_config = ob.Config()
-    wrist_config = ob.Config()
-    top_profiles = top_pipeline.get_stream_profile_list(
-        ob.OBSensorType.COLOR_SENSOR)
-    top_config.enable_stream(top_profiles.get_video_stream_profile(
-        640, 480, ob.OBFormat.MJPG, 30))
-    wrist_profiles = wrist_pipeline.get_stream_profile_list(
-        ob.OBSensorType.COLOR_SENSOR)
-    wrist_config.enable_stream(wrist_profiles.get_video_stream_profile(
-        640, 480, ob.OBFormat.MJPG, 30))
-    wrist_depth_profiles = wrist_pipeline.get_stream_profile_list(
-        ob.OBSensorType.DEPTH_SENSOR)
-    wrist_config.enable_stream(wrist_depth_profiles.get_video_stream_profile(
-        640, 480, ob.OBFormat.Y16, 30))
-    wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
     out_path = Path(args.out)
     view_log = None
     if args.view_log:
@@ -293,6 +352,17 @@ def main(argv=None) -> int:
                        if args.tracker_log else out_path.with_suffix(
                            out_path.suffix + ".tracker.jsonl"))
         shadow_log = open(shadow_path, "w", encoding="utf-8")
+    preview_top = preview_wrist = None
+    owner_path = None
+    if args.preview_jpeg:
+        preview_top = _JpegTap(args.preview_jpeg, "top")
+        preview_wrist = _JpegTap(args.preview_jpeg, "wrist")
+        preview_dir = Path(args.preview_jpeg).expanduser()
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        # Hand-off request: the preview service releases its SDK pipelines
+        # while this file exists, then relays the tap files instead.
+        owner_path = preview_dir / "perception-owner"
+        owner_path.write_text(str(os.getpid()), encoding="utf-8")
 
     def _shadow(record):
         if shadow_log is None:
@@ -310,9 +380,10 @@ def main(argv=None) -> int:
     count = 0
     frame_index = 0
     last_target = None
+    top_pipeline = wrist_pipeline = None
     try:
-        top_pipeline.start(top_config)
-        wrist_pipeline.start(wrist_config)
+        top_pipeline, wrist_pipeline, _, _ = _open_pipelines(
+            ob, args, top_device, wrist_device)
         while True:
             # Deadline pacing: frame processing (segmentation + fusion) is
             # part of the period, not an addition to it, so a 5 Hz stream
@@ -350,8 +421,8 @@ def main(argv=None) -> int:
                 except Exception as error:
                     print("state refresh rejected:", error, flush=True)
                     continue
-            top_color = _decode_color(ob, top_frame)
-            wrist_color = _decode_color(ob, wrist_frame)
+            top_color = _decode_color(ob, top_frame, preview_top)
+            wrist_color = _decode_color(ob, wrist_frame, preview_wrist)
             wrist_depth = np.frombuffer(
                 wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
                     wrist_depth_frame.get_height(),
@@ -512,9 +583,16 @@ def main(argv=None) -> int:
         if shadow_log is not None:
             shadow_log.close()
         for pipeline in (top_pipeline, wrist_pipeline):
+            if pipeline is None:
+                continue
             try:
                 pipeline.stop()
             except Exception:  # a pipeline that never started may raise
+                pass
+        if owner_path is not None:
+            try:
+                owner_path.unlink()
+            except OSError:
                 pass
     print("wrote {} fused targets to {}".format(count, out_path))
     return 0 if count else 1
