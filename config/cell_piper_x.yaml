@@ -126,20 +126,20 @@ tools:
     parent: flange_link
     child: wrist_camera_color_optical_frame
     method: hand_eye
-    calibration_id: calib_flange_left_wrist_20261203_kinematic
+    calibration_id: calib_flange_left_wrist_20261203_j4band
     date: "2026-12-03"
     evidence: evidence/kinematic_20261203/README.md
     verification: Partially verified
     matrix:                     # T_flange_link_camera (OpenCV optical frame)
-      - [0.998300, 0.057758, 0.007863, -0.011585]
-      - [-0.054774, 0.883366, 0.465472, -0.056655]
-      - [0.019939, -0.465111, 0.885028, 0.038557]
+      - [0.998237, 0.058208, 0.011576, -0.011569]
+      - [-0.056923, 0.883886, 0.464225, -0.055554]
+      - [0.016790, -0.464066, 0.885642, 0.034449]
       - [0.0, 0.0, 0.0, 1.0]
     residual:
-      translation_rms_mm: 1.75
-      rotation_rms_deg: 0.46
-      held_out_max_mm: 7.0
-      samples: 7
+      translation_rms_mm: 4.32
+      rotation_rms_deg: 0.62
+      held_out_max_mm: 5.1
+      samples: 13
     note: >
       Gemini 305 at the left wrist. This is the flange->camera matrix of the
       2026-12-03 working-range kinematic package (joint zeros + link lengths
