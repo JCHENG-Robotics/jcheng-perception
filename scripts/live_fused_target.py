@@ -83,6 +83,26 @@ def _open(ob, serial):
     raise SystemExit("camera {} not found (present: {})".format(serial, present))
 
 
+def _open_with_retry(ob, serial, timeout_s=10.0):
+    """Open a device while the preview service hands the camera over.
+
+    Device enumeration opens UVC, so a running preview service raises here
+    until its pipeline is released; the owner request file makes that happen
+    within a frame or two. A missing serial is a configuration error and is
+    not retried.
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            return _open(ob, serial)
+        except SystemExit:
+            raise
+        except Exception:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1.0)
+
+
 def _decode_color(ob, frame, tap=None):
     import cv2
 
@@ -336,9 +356,22 @@ def main(argv=None) -> int:
         args, kin, chain, cell_registry, None, state, wrist_chain=wrist_chain)
     phase = getattr(Phase, args.phase)
 
+    # Ask the operator preview service to release the cameras before any SDK
+    # call: enumerating a device already opens it, so the request must land
+    # before _open, not after. The file carries our PID; the preview service
+    # clears a stale one.
+    preview_top = preview_wrist = owner_path = None
+    if args.preview_jpeg:
+        preview_top = _JpegTap(args.preview_jpeg, "top")
+        preview_wrist = _JpegTap(args.preview_jpeg, "wrist")
+        preview_dir = Path(args.preview_jpeg).expanduser()
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        owner_path = preview_dir / "perception-owner"
+        owner_path.write_text(str(os.getpid()), encoding="utf-8")
+
     ob = _load_sdk()
-    top_device = _open(ob, args.top_serial)
-    wrist_device = _open(ob, args.wrist_serial)
+    top_device = _open_with_retry(ob, args.top_serial)
+    wrist_device = _open_with_retry(ob, args.wrist_serial)
     out_path = Path(args.out)
     view_log = None
     if args.view_log:
@@ -352,17 +385,6 @@ def main(argv=None) -> int:
                        if args.tracker_log else out_path.with_suffix(
                            out_path.suffix + ".tracker.jsonl"))
         shadow_log = open(shadow_path, "w", encoding="utf-8")
-    preview_top = preview_wrist = None
-    owner_path = None
-    if args.preview_jpeg:
-        preview_top = _JpegTap(args.preview_jpeg, "top")
-        preview_wrist = _JpegTap(args.preview_jpeg, "wrist")
-        preview_dir = Path(args.preview_jpeg).expanduser()
-        preview_dir.mkdir(parents=True, exist_ok=True)
-        # Hand-off request: the preview service releases its SDK pipelines
-        # while this file exists, then relays the tap files instead.
-        owner_path = preview_dir / "perception-owner"
-        owner_path.write_text(str(os.getpid()), encoding="utf-8")
 
     def _shadow(record):
         if shadow_log is None:
