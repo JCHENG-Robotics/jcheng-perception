@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Calibrated wrist chain P3 re-test (2026-12-03): with the calibrated chain
+  active (A/B shift -40.9/-5.4 mm on the same pose), the top-vs-wrist tray
+  distance is still 52.6 mm at a P3-like pose (24/27 both-view frames, 0 %
+  within the 30 mm gate). The board-based held-out validation says the camera
+  extrinsic is good (2-7 mm), so the residual is the wrist depth/plane tray
+  fit, not the extrinsic. The P3 bound is not met; the next investigation is
+  the wrist depth scale/plane fit. Top-primary stands; the wrist metric stays
+  Unverified for the tray target. Evidence
+  `evidence/kinematic_20261203/retest_20261203/`.
+
 - Calibrated wrist chain applied (2026-12-03): `config/wrist_kinematics_piper_x.yaml`
   holds the working-range kinematic package (fitted joint zeros and link
   lengths) and `config/cell_piper_x.yaml`'s `wrist_camera_left` matrix is the

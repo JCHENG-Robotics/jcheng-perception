@@ -49,7 +49,19 @@ package (zeros + lengths + hand-eye + board) must be applied together.
 
 ## Applying it
 
-The package is **not** in the runtime config yet. Applying it means:
+The package is applied in the perception wrist path (PR #66):
+`config/wrist_kinematics_piper_x.yaml` + the `wrist_camera_left` matrix;
+`live_fused_target.py --wrist-kinematics` uses it for the wrist FK only, and
+the system planner keeps the URDF/touch-point chain.
+
+The P3 re-test (2026-12-03, one P3-like pose) still shows **52.6 mm**
+top-vs-wrist; the A/B confirms the calibrated chain is active (the wrist
+measurement moves by (-40.9, -5.4) mm), so the residual is the **wrist
+depth/plane tray fit**, not the camera extrinsic (board-based held-out 2-7 mm).
+The P3 bound is not met; the next investigation is the wrist depth scale /
+plane fit for the tray. Top-primary stands.
+
+The older plan (before the application) was:
 
 * the system `configs/robots/piper_x/kinematics.yaml`: joint zeros folded into
   the link rpy and the corrected lengths;
