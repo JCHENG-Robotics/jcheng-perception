@@ -10,7 +10,8 @@ with the **capture timestamp**, the Pi 5 matches depth and TF by that timestamp,
 weights the two views by distance-dependent variance, and publishes one fused
 target pose for the arm planner.
 
-> Status: **Experimental** — v0.1.0 as of 2026-12-02: code, offline simulation,
+> Status: **Experimental** — v0.2.0 release candidate as of 2026-12-03: code,
+> offline simulation,
 > single-host synthetic, Pi 5 ARM64 synthetic, the wrist real-camera data path,
 > bus-measured wrist TF, the single static-pose table-plane check, the
 > cross-machine YOLO detection path, the ADR 0004 aligned external camera, the
