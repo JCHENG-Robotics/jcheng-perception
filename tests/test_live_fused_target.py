@@ -85,7 +85,7 @@ def test_jpeg_tap_never_raises_on_a_write_failure(tmp_path) -> None:
     assert tap.frames == 0
 
 
-def test_open_pipelines_retries_while_the_preview_yields(monkeypatch) -> None:
+def test_open_pipelines_retries_while_a_stale_owner_releases(monkeypatch) -> None:
     from types import SimpleNamespace
 
     module = _load_script()
@@ -123,7 +123,7 @@ def test_open_pipelines_retries_while_the_preview_yields(monkeypatch) -> None:
         Pipeline=_Pipeline,
         Config=_Config,
         OBSensorType=SimpleNamespace(COLOR_SENSOR=1, DEPTH_SENSOR=2),
-        OBFormat=SimpleNamespace(MJPG="MJPG", Y16="Y16"),
+        OBFormat=SimpleNamespace(MJPG="MJPG", RGB="RGB", YUYV="YUYV", Y16="Y16"),
         OBAlignMode=SimpleNamespace(SW_MODE="SW"),
     )
     top, wrist, _, _ = module._open_pipelines(ob, None, "top", "wrist")
