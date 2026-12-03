@@ -270,6 +270,49 @@ def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
     return axis
 
 
+def _top_candidate(image, homography, roi_cell, prior):
+    """Return ``(best, last_error)`` for one ROI window.
+
+    ``best`` is ``(score, centre, yaw, contour)`` or ``None``. ``prior`` is an
+    optional cell-frame ``(x, y)``; it crops the window to the tray's reach so
+    a touching white cable cannot merge the footprint.
+    """
+    import cv2
+
+    inverse = np.linalg.inv(homography)
+    x0, y0, x1, y1 = roi_cell
+    if prior is not None:
+        x0 = max(x0, float(prior[0]) - 0.09)
+        x1 = min(x1, float(prior[0]) + 0.09)
+        y0 = max(y0, float(prior[1]) - 0.09)
+        y1 = min(y1, float(prior[1]) + 0.09)
+    if x1 <= x0 or y1 <= y0:
+        return None, ServoObservationError("empty prior window")
+    window = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    query = np.column_stack([window, np.ones(4)]) @ homography.T
+    pixels = query[:, :2] / query[:, 2:3]
+    roi_mask = np.zeros(image.shape[:2], np.uint8)
+    cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
+    best = None
+    last_error = None
+    try:
+        candidates = _tray_contours(image, roi_mask)
+    except ServoObservationError as error:
+        return None, error
+    for candidate in candidates:
+        try:
+            center, yaw, sides = _rect_pose_from_plane(candidate, inverse)
+        except ServoObservationError as error:
+            last_error = error
+            continue
+        score = abs(sides[0] - TRAY_LENGTH_M) + abs(sides[1] - TRAY_WIDTH_M)
+        if prior is not None:
+            score += float(np.linalg.norm(center - prior))
+        if best is None or score < best[0]:
+            best = (score, center, yaw, candidate)
+    return best, last_error
+
+
 def top_observation(
     color,
     *,
@@ -301,39 +344,16 @@ def top_observation(
     homography = projection_homography(
         np.asarray(camera_matrix, dtype=np.float64),
         np.asarray(cell_from_camera, dtype=np.float64), float(height_m))
-    x0, y0, x1, y1 = roi_cell
-    if position_prior is not None:
-        # A white cable/connector touching the tray merges into one contour
-        # and can push it past the 200 mm footprint window. The tray cannot
-        # exceed its 77 mm half-diagonal, so crop the mask window around the
-        # known position (last fused target or the wrist view) instead of
-        # relaxing the footprint gate.
-        prior_xy = np.asarray(position_prior, dtype=np.float64).reshape(-1)[:2]
-        x0 = max(x0, float(prior_xy[0]) - 0.09)
-        x1 = min(x1, float(prior_xy[0]) + 0.09)
-        y0 = max(y0, float(prior_xy[1]) - 0.09)
-        y1 = min(y1, float(prior_xy[1]) + 0.09)
-    window = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
-    query = np.column_stack([window, np.ones(4)]) @ homography.T
-    pixels = query[:, :2] / query[:, 2:3]
-    roi_mask = np.zeros(image.shape[:2], np.uint8)
-    cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
+    # A white cable/connector touching the tray merges into one contour and
+    # can push it past the 200 mm footprint window, so the prior crops the
+    # window to the tray's reach. A stale prior must not starve the detector:
+    # when it is more than the crop radius away (a re-placed or fast-moved
+    # tray) the full working window is retried.
     prior = (None if position_prior is None else
              np.asarray(position_prior, dtype=np.float64).reshape(-1)[:2])
-    best = None
-    last_error = None
-    for candidate in _tray_contours(image, roi_mask):
-        try:
-            center, yaw, sides = _rect_pose_from_plane(
-                candidate, np.linalg.inv(homography))
-        except ServoObservationError as error:
-            last_error = error
-            continue
-        score = abs(sides[0] - TRAY_LENGTH_M) + abs(sides[1] - TRAY_WIDTH_M)
-        if prior is not None:
-            score += float(np.linalg.norm(center - prior))
-        if best is None or score < best[0]:
-            best = (score, center, yaw, candidate)
+    best, last_error = _top_candidate(image, homography, roi_cell, prior)
+    if best is None and prior is not None:
+        best, last_error = _top_candidate(image, homography, roi_cell, None)
     if best is None:
         raise ServoObservationError(
             "no plausible top tray footprint ({})".format(last_error))
