@@ -84,12 +84,11 @@ def _open(ob, serial):
 
 
 def _open_with_retry(ob, serial, timeout_s=20.0):
-    """Open a device while the preview service hands the camera over.
+    """Open a device, retrying while a stale owner releases it.
 
-    Device enumeration opens UVC, so a running preview service raises here
-    until its pipeline is released; the owner request file makes that happen
-    within a frame or two. A missing serial is a configuration error and is
-    not retried.
+    Device enumeration opens UVC, so a process still holding the camera (or a
+    crashed SDK session) raises here until it lets go. A missing serial is a
+    configuration error and is not retried.
     """
     deadline = time.monotonic() + timeout_s
     while True:
@@ -107,24 +106,52 @@ def _decode_color(ob, frame, tap=None):
     import cv2
 
     buffer = np.frombuffer(frame.get_data(), dtype=np.uint8)
-    if frame.get_format() == ob.OBFormat.MJPG:
+    fmt = frame.get_format()
+    if fmt == ob.OBFormat.MJPG:
         if tap is not None:
-            tap.publish(buffer)
+            tap.publish(bytes(buffer))
         image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
         if image is None:
             raise SystemExit("cannot decode the MJPG colour frame")
         return image
-    return buffer.reshape(frame.get_height(), frame.get_width(), 3)
+    image = buffer.reshape(frame.get_height(), frame.get_width(), 3)
+    if fmt == ob.OBFormat.RGB:
+        image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    elif fmt == ob.OBFormat.YUYV:
+        image = cv2.cvtColor(image, cv2.COLOR_YUV2BGR_YUYV)
+    if tap is not None:
+        ok, jpeg = cv2.imencode(".jpg", image)
+        if ok:
+            tap.publish(jpeg.tobytes())
+    return image
+
+
+def _color_profile(ob, pipeline):
+    """Return the first colour profile the camera actually streams.
+
+    MJPG is preferred because the tap re-publishes the camera's own bytes
+    without a re-encode. The 2026-12-03 Orin tree delivers no MJPG frames at
+    all on either Gemini camera, so fall back to RGB and then YUYV instead of
+    starting a pipeline that never produces a frame.
+    """
+    profiles = pipeline.get_stream_profile_list(ob.OBSensorType.COLOR_SENSOR)
+    formats = [getattr(ob.OBFormat, name, None)
+               for name in ("MJPG", "RGB", "YUYV")]
+    for fmt in [fmt for fmt in formats if fmt is not None]:
+        try:
+            return profiles.get_video_stream_profile(640, 480, fmt, 30)
+        except Exception:  # noqa: BLE001 - an unsupported format raises
+            continue
+    return profiles.get_default_video_stream_profile()
 
 
 class _JpegTap:
-    """Re-publish the camera's own MJPG frames for the preview service.
+    """Publish the camera's frames as JPEG copies for the other tools.
 
-    The Orbbec SDK owns a device exclusively, so the operator preview service
-    cannot open the camera while this producer runs. The SDK colour frame is
-    already JPEG (MJPG profile), so the bytes are written as-is to a shared
-    file (tmpfs) that the preview service relays while its own pipeline is
-    busy. Best-effort: a write failure never affects the servo stream.
+    Only one process may own an Orbbec device, so every other consumer (the
+    calibration capture, diagnostics) reads these copies instead of opening
+    the camera. MJPG frames are written through unchanged; RGB/YUYV frames are
+    encoded once. Best-effort: a write failure never affects the stream.
     """
 
     def __init__(self, directory, name):
@@ -145,11 +172,11 @@ class _JpegTap:
 
 
 def _open_pipelines(ob, args, top_device, wrist_device, timeout_s=10.0):
-    """Start both SDK pipelines, retrying while the preview service yields.
+    """Start both SDK pipelines, retrying while a stale owner releases them.
 
-    The preview service polls ``<preview dir>/perception-owner`` and releases
-    its devices when this producer starts; the retry window covers that
-    hand-off. A pipeline that failed to start is recreated, not reused.
+    The producer is the only process that opens the cameras; other tools read
+    the JPEG copies it publishes. A device still held by a previous process
+    (or by a crashed SDK session) is retried for ``timeout_s``.
     """
     deadline = time.monotonic() + timeout_s
     while True:
@@ -160,15 +187,9 @@ def _open_pipelines(ob, args, top_device, wrist_device, timeout_s=10.0):
                 wrist = ob.Pipeline(wrist_device)
             top_config = ob.Config()
             wrist_config = ob.Config()
-            top_config.enable_stream(
-                top.get_stream_profile_list(
-                    ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
-                        640, 480, ob.OBFormat.MJPG, 30))
+            top_config.enable_stream(_color_profile(ob, top))
             if wrist is not None:
-                wrist_config.enable_stream(
-                    wrist.get_stream_profile_list(
-                        ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
-                            640, 480, ob.OBFormat.MJPG, 30))
+                wrist_config.enable_stream(_color_profile(ob, wrist))
                 wrist_config.enable_stream(
                     wrist.get_stream_profile_list(
                         ob.OBSensorType.DEPTH_SENSOR).get_video_stream_profile(
@@ -309,9 +330,9 @@ def main(argv=None) -> int:
     parser.add_argument("--debug-dir", default=None,
                         help="save colour/depth frames for bring-up")
     parser.add_argument("--preview-jpeg", default=None,
-                        help="directory for <top|wrist>.jpg taps (shared with "
-                             "the operator preview service while it cannot "
-                             "open the SDK-owned camera)")
+                        help="directory for the <top|wrist>.jpg frame copies "
+                             "that other tools read instead of opening the "
+                             "camera")
     parser.add_argument("--view-log", default=None,
                         help="write one JSONL record per frame with the top "
                              "and wrist observations (accepted or rejected)")
@@ -359,22 +380,13 @@ def main(argv=None) -> int:
         args, kin, chain, cell_registry, None, state, wrist_chain=wrist_chain)
     phase = getattr(Phase, args.phase)
 
-    # Ask the operator preview service to release the cameras before any SDK
-    # call: enumerating a device already opens it, so the request must land
-    # before _open, not after. The file carries our PID; the preview service
-    # clears a stale one.
-    preview_top = preview_wrist = owner_path = None
-    if not args.preview_jpeg and Path("/dev/shm/jcheng-preview").is_dir():
-        print("warning: /dev/shm/jcheng-preview exists (preview service "
-              "running?); pass --preview-jpeg so the service yields the "
-              "camera instead of holding it", file=sys.stderr)
+    # This producer is the only process that opens the cameras. With
+    # --preview-jpeg it publishes JPEG copies of both views so the calibration
+    # capture and diagnostics can read frames without touching a device.
+    preview_top = preview_wrist = None
     if args.preview_jpeg:
         preview_top = _JpegTap(args.preview_jpeg, "top")
         preview_wrist = _JpegTap(args.preview_jpeg, "wrist")
-        preview_dir = Path(args.preview_jpeg).expanduser()
-        preview_dir.mkdir(parents=True, exist_ok=True)
-        owner_path = preview_dir / "perception-owner"
-        owner_path.write_text(str(os.getpid()), encoding="utf-8")
 
     ob = _load_sdk()
     top_device = _open_with_retry(ob, args.top_serial)
@@ -626,11 +638,6 @@ def main(argv=None) -> int:
             try:
                 pipeline.stop()
             except Exception:  # a pipeline that never started may raise
-                pass
-        if owner_path is not None:
-            try:
-                owner_path.unlink()
-            except OSError:
                 pass
     print("wrote {} fused targets to {}".format(count, out_path))
     return 0 if count else 1

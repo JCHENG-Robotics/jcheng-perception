@@ -20,21 +20,19 @@ their original narrative order.
   board leaves the wrist frame below j4 57); the P3 two-view tray re-test
   (<= 15 mm) is not re-run yet. Evidence
   `evidence/kinematic_20261203/j4ext_20261203/`.
-- Preview hand-off hardening (2026-12-03): the preview service re-checks the
-  producer's request immediately before `pipeline.start` (a request that lands
-  during an open aborts instead of racing) and the mode monitor polls every
-  0.25 s; the producer prints a warning when the shared preview directory
-  exists but `--preview-jpeg` is missing (a run without it cannot make the
-  preview yield). The ops rules (one producer, keep the service running,
-  do not share a USB hub with the CAN adapters) are in `deploy/preview/README.md`.
-- Operator preview service (2026-12-03): `deploy/preview/` versions the
-  operator-side camera preview service that the Studio PiPER overview uses —
-  `camera_preview.py` (Orbbec SDK colour + V4L2, MJPEG on 127.0.0.1:8082,
-  camera/relay-only modes), `camera_preview_supervisor.sh` (starts the mode
-  the producer's request file asks for) and the `systemd --user` unit. The
-  deployment of record stays on the Orin under `~/Projects/piper-collection/`;
-  this copy exists so the camera-sharing protocol and the mode logic are
-  reviewable and tested (`tests/test_camera_preview.py`).
+- Camera preview removed (2026-12-03): the independent operator preview
+  service (`deploy/preview/`, its `systemd --user` unit and
+  `tests/test_camera_preview.py`) is retired, together with the
+  `perception-owner` hand-off file. The perception producer is now the only
+  process that opens the cameras; with `--preview-jpeg` it publishes
+  `<top|wrist>.jpg` copies and every other tool (the calibration capture,
+  diagnostics) reads those copies instead of enumerating or opening a device.
+  Colour-profile selection falls back **MJPG → RGB → YUYV** (`_color_profile`):
+  this Orin USB tree streams no MJPG colour frames on either Gemini camera, so
+  asking for MJPG starts a pipeline that never delivers a frame. MJPG bytes are
+  still written through to the tap unchanged; a non-MJPG frame is encoded once.
+  Ops rules that stay: exactly one producer per run, and never share a USB hub
+  with the CAN adapters (power and bandwidth).
 - Wrist tray audit (2026-12-03): the P3 two-view residual (52.6 mm) is the
   fixed-height monocular fallback, not a depth/plane fit — all 143 wrist
   records across the P3 captures and the retest carry the fallback constants
@@ -44,24 +42,6 @@ their original narrative order.
   the fallback deprojects undistorted corners. `docs/WRIST_DEPTH_AUDIT.md`
   records the findings and the next experiment; the P3 bound stays unmet and
   the wrist metric Unverified. Top-primary stands.
-- Operator preview tap (2026-12-03): `live_fused_target.py --preview-jpeg DIR`
-  re-publishes the camera's own MJPG colour frames (top and wrist) as
-  `<DIR>/<top|wrist>.jpg` (atomic replace, best-effort). The Orbbec SDK owns a
-  device exclusively, so the operator preview service cannot open the camera
-  while the producer runs; the preview service relays this file instead and
-  keeps serving its own pipeline otherwise. No extra capture, no re-encode:
-  the SDK colour profile is already MJPG.
-- Preview hand-off (2026-12-03): the producer writes `<DIR>/perception-owner`
-  (its PID) before the first SDK call and removes it on exit. Device
-  enumeration opens UVC, so the request must land before `_open`; the Orbbec
-  SDK keeps the UVC handle for the life of the process, so the operator
-  preview service hands the camera over by switching its process to a
-  relay-only instance (`camera_preview.py` camera/relay modes plus a
-  supervisor loop; the relay instance serves `<DIR>/<name>.jpg`). Verified on
-  the Orin: camera mode -> producer starts (25 s, 10 Hz targets) -> relay mode
-  with both taps streaming (~10 fps) -> producer exits -> camera mode back.
-  A stale request (dead PID) is removed so a crashed producer cannot strand
-  the preview.
 - Calibrated wrist chain P3 re-test (2026-12-03): with the calibrated chain
   active (A/B shift -40.9/-5.4 mm on the same pose), the top-vs-wrist tray
   distance is still 52.6 mm at a P3-like pose (24/27 both-view frames, 0 %
