@@ -44,9 +44,16 @@ pose group. The fusion gate (30 mm / 15 deg) is reported separately.
 4. If a pose fails, the signed dx/dy shows whether it is a wrist depth scale,
    a chain offset, or an oblique-view bias. Fix the scale/offset, repeat.
 
-## Status
+## Status (2026-12-03)
 
-The tool and the logging path are ready and unit-tested; a real 3-5 pose
-dataset is not collected yet. The first fused shadow run (2026-12-02) already
-showed a 42 mm top-vs-wrist disagreement at one hand-guided pose and 11/51
-frames rejected by the fusion gate, which is the behaviour P3 must quantify.
+A four-pose dataset was collected at one hand-guided arm pose
+(`evidence/two_view_20261203/`): the top-vs-wrist distance medians were
+52.2 / 21.1 / 51.3 / 35.8 mm, so the P3 15 mm bound is **not met**. dy was
+consistently positive (+16 to +52 mm) and dx changed sign, i.e. a chain/
+hand-eye offset plus a view-dependent component, not one translation. The
+30 mm fusion gate rejected two poses, passed one at 42 % and passed one at
+100 %; that last one would blend a 21 mm-biased wrist at weight 0.7.
+
+**Decision:** moving-target servo stays top-primary (top weight 1.0, wrist
+advisory/0) until the wrist metric is corrected with this signed table. The
+wrist's own metric is Unverified at these poses.
