@@ -63,6 +63,23 @@ Verified on the Orin (2026-12-03, camera only): camera mode (both direct) →
 producer starts (25 s at 10 Hz) → relay mode with both taps at ~10 fps →
 producer exits → camera mode back.
 
+### Ops rules (keep the producer primary)
+
+* **One producer at a time.** Every run that opens a camera must pass
+  `--preview-jpeg /dev/shm/jcheng-preview`; a run without it does not ask the
+  preview to yield (`uvc_open -6`) and the producer now prints a warning when
+  the shared directory exists.
+* Keep the preview service running. Stop it (`systemctl --user stop
+  jcheng-camera-preview`) only as a fallback if a hand-off fails twice; start
+  it again afterwards.
+* The camera mode re-checks the request immediately before `pipeline.start`
+  and the mode monitor polls every 0.25 s, so a request that lands during an
+  open aborts instead of racing.
+* **Do not share a USB hub between the cameras and the USB-CAN adapters.**
+  The 2026-12-03 sessions showed three `string descriptor ... timed out`
+  wedges during arm motion on a shared hub; give the cameras a powered hub or
+  direct ports.
+
 ## API
 
 `GET /api/status` → `{"ok": true, "cameras": {name: {available, node, format,
