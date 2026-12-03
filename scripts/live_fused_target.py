@@ -83,7 +83,7 @@ def _open(ob, serial):
     raise SystemExit("camera {} not found (present: {})".format(serial, present))
 
 
-def _open_with_retry(ob, serial, timeout_s=10.0):
+def _open_with_retry(ob, serial, timeout_s=20.0):
     """Open a device while the preview service hands the camera over.
 
     Device enumeration opens UVC, so a running preview service raises here
@@ -156,24 +156,27 @@ def _open_pipelines(ob, args, top_device, wrist_device, timeout_s=10.0):
         top = wrist = None
         try:
             top = ob.Pipeline(top_device)
-            wrist = ob.Pipeline(wrist_device)
+            if wrist_device is not None:
+                wrist = ob.Pipeline(wrist_device)
             top_config = ob.Config()
             wrist_config = ob.Config()
             top_config.enable_stream(
                 top.get_stream_profile_list(
                     ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
                         640, 480, ob.OBFormat.MJPG, 30))
-            wrist_config.enable_stream(
-                wrist.get_stream_profile_list(
-                    ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
-                        640, 480, ob.OBFormat.MJPG, 30))
-            wrist_config.enable_stream(
-                wrist.get_stream_profile_list(
-                    ob.OBSensorType.DEPTH_SENSOR).get_video_stream_profile(
-                        640, 480, ob.OBFormat.Y16, 30))
-            wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
+            if wrist is not None:
+                wrist_config.enable_stream(
+                    wrist.get_stream_profile_list(
+                        ob.OBSensorType.COLOR_SENSOR).get_video_stream_profile(
+                            640, 480, ob.OBFormat.MJPG, 30))
+                wrist_config.enable_stream(
+                    wrist.get_stream_profile_list(
+                        ob.OBSensorType.DEPTH_SENSOR).get_video_stream_profile(
+                            640, 480, ob.OBFormat.Y16, 30))
+                wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
             top.start(top_config)
-            wrist.start(wrist_config)
+            if wrist is not None:
+                wrist.start(wrist_config)
             return top, wrist, top_config, wrist_config
         except Exception:
             for pipeline in (top, wrist):
@@ -371,7 +374,8 @@ def main(argv=None) -> int:
 
     ob = _load_sdk()
     top_device = _open_with_retry(ob, args.top_serial)
-    wrist_device = _open_with_retry(ob, args.wrist_serial)
+    wrist_device = (None if args.view == "top"
+                    else _open_with_retry(ob, args.wrist_serial))
     out_path = Path(args.out)
     view_log = None
     if args.view_log:
@@ -421,15 +425,16 @@ def main(argv=None) -> int:
             if time.monotonic() - started >= args.duration_s:
                 break
             top_set = top_pipeline.wait_for_frames(2000)
-            wrist_set = wrist_pipeline.wait_for_frames(2000)
-            if top_set is None or wrist_set is None:
+            if top_set is None:
                 continue
             top_frame = top_set.get_color_frame()
-            wrist_frame = wrist_set.get_color_frame()
-            wrist_depth_frame = wrist_set.get_depth_frame()
-            if (top_frame is None or wrist_frame is None
-                    or wrist_depth_frame is None):
+            if top_frame is None:
                 continue
+            wrist_set = (wrist_pipeline.wait_for_frames(2000)
+                         if wrist_pipeline is not None else None)
+            wrist_frame = wrist_set.get_color_frame() if wrist_set else None
+            wrist_depth_frame = (wrist_set.get_depth_frame()
+                                 if wrist_set else None)
             # The wrist is eye-in-hand: refresh the measured joints so the
             # cell-frame extrinsic tracks the moving arm. The state is read
             # after the frames arrive, not once at startup.
@@ -444,43 +449,50 @@ def main(argv=None) -> int:
                     print("state refresh rejected:", error, flush=True)
                     continue
             top_color = _decode_color(ob, top_frame, preview_top)
-            wrist_color = _decode_color(ob, wrist_frame, preview_wrist)
-            wrist_depth = np.frombuffer(
-                wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
-                    wrist_depth_frame.get_height(),
-                    wrist_depth_frame.get_width()).copy()
-            reported_mm = float(wrist_depth_frame.get_depth_scale())
-            depth_scale = (args.wrist_depth_scale
-                           if args.wrist_depth_scale is not None
-                           else reported_mm / 1000.0)
+            wrist_color = wrist_depth = None
+            depth_scale = 0.0
+            reported_mm = 0.0
+            if wrist_depth_frame is not None:
+                wrist_color = _decode_color(ob, wrist_frame, preview_wrist)
+                wrist_depth = np.frombuffer(
+                    wrist_depth_frame.get_data(), dtype=np.uint16).reshape(
+                        wrist_depth_frame.get_height(),
+                        wrist_depth_frame.get_width()).copy()
+                reported_mm = float(wrist_depth_frame.get_depth_scale())
+                depth_scale = (args.wrist_depth_scale
+                               if args.wrist_depth_scale is not None
+                               else reported_mm / 1000.0)
             if args.debug_dir:
                 debug = Path(args.debug_dir)
                 debug.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(debug / "top_{:04d}.png".format(frame_index)),
                             top_color)
-                cv2.imwrite(str(debug / "wrist_{:04d}.png".format(frame_index)),
-                            wrist_color)
-                np.save(debug / "wrist_depth_{:04d}.npy".format(frame_index),
-                        wrist_depth)
+                if wrist_color is not None:
+                    cv2.imwrite(
+                        str(debug / "wrist_{:04d}.png".format(frame_index)),
+                        wrist_color)
+                    np.save(debug / "wrist_depth_{:04d}.npy".format(
+                        frame_index), wrist_depth)
             stamp_ns = int(top_frame.get_timestamp_us()) * 1000
             observations = []
             wrist_seen = None
             wrist_error = None
-            try:
-                wrist_seen = wrist_observation(
+            if wrist_color is not None and wrist_depth is not None:
+                try:
+                    wrist_seen = wrist_observation(
                     wrist_color,
                     wrist_depth,
-                    camera_matrix=wrist_spec.intrinsics,
-                    distortion=wrist_spec.distortion,
-                    cell_from_camera=wrist_from_camera,
-                    depth_scale_m=depth_scale,
-                    height_m=args.height_m,
-                    camera_id="wrist_305",
-                    capture_ns=stamp_ns,
-                )
-            except Exception as error:
-                wrist_error = error
-                print("wrist view rejected:", error, flush=True)
+                        camera_matrix=wrist_spec.intrinsics,
+                        distortion=wrist_spec.distortion,
+                        cell_from_camera=wrist_from_camera,
+                        depth_scale_m=depth_scale,
+                        height_m=args.height_m,
+                        camera_id="wrist_305",
+                        capture_ns=stamp_ns,
+                    )
+                except Exception as error:
+                    wrist_error = error
+                    print("wrist view rejected:", error, flush=True)
             # The tray is static: prefer the last accepted target as the top
             # candidate prior; before the first target, the close-range wrist
             # view seeds it. Both are cell-frame (x, y) hints.
