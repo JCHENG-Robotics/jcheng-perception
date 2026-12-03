@@ -46,14 +46,23 @@ pose group. The fusion gate (30 mm / 15 deg) is reported separately.
 
 ## Status (2026-12-03)
 
-A four-pose dataset was collected at one hand-guided arm pose
-(`evidence/two_view_20261203/`): the top-vs-wrist distance medians were
-52.2 / 21.1 / 51.3 / 35.8 mm, so the P3 15 mm bound is **not met**. dy was
-consistently positive (+16 to +52 mm) and dx changed sign, i.e. a chain/
-hand-eye offset plus a view-dependent component, not one translation. The
-30 mm fusion gate rejected two poses, passed one at 42 % and passed one at
-100 %; that last one would blend a 21 mm-biased wrist at weight 0.7.
+Four captures were collected (`evidence/two_view_20261203/`); the arm pose
+changed between captures (joint1 18-51 deg, joint6 16 to -75 deg) and the
+tray moved. The top-vs-wrist distance medians were 52.2 / 21.1 / 51.3 /
+35.8 mm, so the P3 15 mm bound is **not met**. dy was consistently positive
+(+16 to +52 mm) and dx changed sign. The 30 mm fusion gate rejected two
+captures, passed one at 42 % and passed one at 100 %; that last one would
+blend a 21 mm-biased wrist at weight 0.7.
+
+With the per-capture joints, the cell registry and the kinematics, the
+simple corrections were fitted over the 119 paired frames: constant offset
+residual 23.3 mm, offset + radial depth scale (k = 0.075) 20.2 mm, radial
+scale + tool-matrix translation 20.4 mm. The residual stays ~20 mm, so the
+error is **not** a depth scale or a constant chain offset; it varies with the
+arm pose, pointing to a hand-eye/FK calibration error and/or a view-dependent
+wrist plane-fit bias. P3's fix is a proper hand-eye recalibration (known
+board, TSAI, several arm poses), not a one-line offset.
 
 **Decision:** moving-target servo stays top-primary (top weight 1.0, wrist
-advisory/0) until the wrist metric is corrected with this signed table. The
-wrist's own metric is Unverified at these poses.
+advisory/0) until the wrist is recalibrated and the 15 mm bound is met. The
+wrist's own metric is Unverified.
