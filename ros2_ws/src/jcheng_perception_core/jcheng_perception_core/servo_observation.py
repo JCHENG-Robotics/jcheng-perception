@@ -390,6 +390,18 @@ def top_observation(
     )
 
 
+def _inset_grid(pixels, steps: int, inset: float = 0.06):
+    """Yield an inset ``steps x steps`` grid of an undistorted corner quad."""
+    corners = np.asarray(pixels, dtype=np.float64).reshape(4, 2)
+    span = 1.0 - 2.0 * inset
+    for i in range(steps):
+        u = inset + span * i / (steps - 1)
+        for j in range(steps):
+            v = inset + span * j / (steps - 1)
+            yield ((1 - u) * (1 - v) * corners[0] + u * (1 - v) * corners[1]
+                   + u * v * corners[2] + (1 - u) * v * corners[3])
+
+
 def _sample_corner_depth(depth, u, v, depth_scale_m: float) -> float:
     """Median depth of a 5x5 patch around one corner, or NaN when unusable.
 
@@ -464,31 +476,68 @@ def wrist_observation(
     scaled = np.column_stack([points, np.ones(len(points))]) @ matrix.T
     pixels = scaled[:, :2]
 
-    heights = []
-    for u, v in pixels:
-        heights.append(_sample_corner_depth(depth, u, v, depth_scale_m))
-    valid_count = sum(1 for value in heights if math.isfinite(value))
-    fallback = valid_count < 3
+    transform = np.asarray(cell_from_camera, dtype=np.float64)
+    height = float(height_m)
+
+    def _cell_point(u, v, z):
+        cam = np.array([(u - matrix[0, 2]) * z / matrix[0, 0],
+                        (v - matrix[1, 2]) * z / matrix[1, 1], z])
+        return transform[:3, :3] @ cam + transform[:3, 3]
+
+    # A reagent tray is a grid: a corner sample can land on a cell floor or a
+    # wall while the geometry needs the tray-top plane. Sample a symmetric
+    # inset grid inside the rectangle, keep the points that agree with the
+    # tray-top height and fit that plane; the min-area-rect corners are then
+    # projected onto it along their rays. Only when too few samples agree
+    # (gripper or a hole dominating the view) does the monocular homography
+    # fallback run.
+    samples = []
+    for u, v in _inset_grid(pixels, 7, inset=0.06):
+        z = _sample_corner_depth(depth, u, v, depth_scale_m)
+        if math.isfinite(z):
+            samples.append((u, v, z, _cell_point(u, v, z)))
+    inliers = [sample for sample in samples
+               if abs(sample[3][2] - height) <= 0.03]
+    plane = None
+    if len(inliers) >= 8:
+        design = np.array([[sample[3][0], sample[3][1], 1.0]
+                           for sample in inliers])
+        try:
+            coeffs, *_ = np.linalg.lstsq(
+                design, np.array([sample[3][2] for sample in inliers]),
+                rcond=None)
+        except np.linalg.LinAlgError:
+            coeffs = None
+        if coeffs is not None and abs(float(coeffs[2]) - height) <= 0.05:
+            plane = coeffs
+    fallback = plane is None
+    cell = None
     if not fallback:
-        # Replace missing corners with the mean valid depth.
-        filled = [value if math.isfinite(value)
-                  else float(np.nanmean(heights)) for value in heights]
-        camera_points = []
-        for (u, v), z in zip(pixels, filled):
-            camera_points.append([
-                (u - matrix[0, 2]) * z / matrix[0, 0],
-                (v - matrix[1, 2]) * z / matrix[1, 1],
-                z,
-            ])
-        camera_points = np.asarray(camera_points, dtype=np.float64)
-        transform = np.asarray(cell_from_camera, dtype=np.float64)
-        cell = (camera_points @ transform[:3, :3].T) + transform[:3, 3]
-        # A corner can land on the gripper jaws (closer than the tray) while
-        # still returning valid depth; the four heights must agree with the
-        # known tray-top plane, else the plane homography is used instead.
-        if (float(np.max(cell[:, 2]) - np.min(cell[:, 2])) > 0.02
-                or abs(float(np.mean(cell[:, 2])) - float(height_m)) > 0.02):
+        camera = transform[:3, 3]
+        cells = []
+        for u, v in pixels:
+            ray = transform[:3, :3] @ np.array([
+                (u - matrix[0, 2]) / matrix[0, 0],
+                (v - matrix[1, 2]) / matrix[1, 1], 1.0])
+            a, b, c = plane
+            denominator = ray[2] - a * ray[0] - b * ray[1]
+            if abs(denominator) < 1e-9:
+                cells = None
+                break
+            scale = ((a * camera[0] + b * camera[1] + c - camera[2])
+                     / denominator)
+            if not (0.05 <= scale <= 1.0):
+                cells = None
+                break
+            cells.append(camera + scale * ray)
+        if cells is None:
             fallback = True
+        else:
+            cell = np.asarray(cells, dtype=np.float64)
+            center = cell.mean(axis=0)
+            depth_m = float(np.median([sample[2] for sample in inliers]))
+            sigma_xy = 0.002 + 0.0015 * depth_m
+            sigma_z = 0.002 + 0.01 * depth_m
     if fallback:
         homography = projection_homography(matrix, np.asarray(
             cell_from_camera, dtype=np.float64), float(height_m))
@@ -502,15 +551,6 @@ def wrist_observation(
         sigma_z = 0.006
         depth_m = float(np.linalg.norm(
             center - np.asarray(cell_from_camera, dtype=np.float64)[:3, 3]))
-    else:
-        center = cell.mean(axis=0)
-        depth_m = float(np.nanmedian(filled))
-        if not (min_depth_m <= depth_m <= max_depth_m):
-            raise ServoObservationError(
-                "wrist depth {:.3f} m is outside {:.2f}..{:.2f} m".format(
-                    depth_m, min_depth_m, max_depth_m))
-        sigma_xy = 0.002 + 0.0015 * depth_m
-        sigma_z = 0.002 + 0.01 * depth_m
     sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
              for index in range(4)]
     index = int(np.argmax(sides))
