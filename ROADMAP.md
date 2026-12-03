@@ -15,8 +15,22 @@
 > the offline tray-corner benchmark (negative for keypoints), the D18 hand-eye
 > gate and the R5 clock-quality registry are offline. The SAM3 + Qwen advisor
 > client and the domain-42 uplink relay are offline/local-only and not
-> deployed. Repeatable dual-view, multi-pose accuracy and motion integration
-> are not verified.
+> deployed. On 2026-12-03 the wrist depth path was audited and fixed (corner
+> sampling, undistorted-corner fallback), the tray depth path now fits an inset
+> top plane instead of gating on corner heights, and a view without a usable
+> depth plane is rejected instead of falling back to a biased rectangle. A
+> three-pose re-capture with the depth path active still measured 59-69 mm,
+> larger than the 52.6 mm fallback, and the residual follows the pose, so the
+> j4 58-74 deg kinematic gap is the next lead; the 16-pose kinematic package
+> (board spread 4.31 mm, leave-one-out 4.82 mm) does not yet meet the P3 15 mm
+> two-view bound. The operator camera preview was retired (the producer is the
+> only camera owner; MJPG -> RGB -> YUYV colour fallback). The K27 bottle-brand
+> detector is a documentation/config profile only under ADR 0005: Ultralytics
+> YOLO-World is **AGPL-3.0**, the detector is optional and non-default, no
+> weights or reference images are in git, the `1015` dataset is internal-only,
+> and legal sign-off is required before runtime use. Top-primary stands and the
+> wrist metric stays Unverified. Repeatable dual-view, multi-pose accuracy and
+> motion integration are not verified.
 
 ## Current state
 
@@ -52,6 +66,10 @@
 | Dual-camera servo target producer | Partially verified, camera-only (2026-12-02): top/wrist fusion, cell-frame observations, cross-view gate and live extrinsic; top-only live runs; the fused wrist view has not run on hardware | `config/servo_fusion.yaml`; `jcheng_perception_core/servo_observation.py`; `scripts/live_fused_target.py`; `docs/SERVO_TARGET.md`; `evidence/servo_fusion_20261202/` |
 | Servo target hardening | Complete, offline + camera-only live (2026-12-02): mask band, footprint contour selection, 0.1 mm wrist depth scale, corner-plane rejection, yaw mod pi on the cell plane, jump gates, SIGTERM camera cleanup | `evidence/servo_fusion_20261202/`; `scripts/reset_orbbec_usb.sh` |
 | Servo pose tracker | Complete, offline + shadow live (2026-12-02): constant-velocity Kalman over `[x,y,yaw,vx,vy,omega]`; valid targets 61/81 → 75/81; one static 5 Hz and one moving 10 Hz shadow run; no closed-loop use | `jcheng_perception_core/servo_tracker.py`; `docs/SERVO_TRACKER.md`; `evidence/servo_shadow_20261202/` |
+| Wrist depth audit and tray-plane fix | Complete, offline + camera-only L5 (2026-12-03): corner-sample and undistorted-fallback defects fixed; 7x7 inset tray-top plane fit; no usable plane rejects the view. Re-capture is a **negative** result (59-69 mm, pose-dependent) | `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`; `evidence/two_view_20261203/` |
+| Wrist kinematic package, j4 working band | Partial (2026-12-03): 16 board poses (six at j4 65-89, three at j4 57-62 via a second placement), board spread 4.31 mm / LOO 4.82 mm; `--board-base` anchoring; j4 55-56 deg extrapolated; P3 two-view re-test still fails | `config/wrist_kinematics_piper_x.yaml`; `docs/KINEMATIC_CALIBRATION.md`; `evidence/kinematic_20261203/` |
+| Operator camera preview retirement | Complete, offline (2026-12-03): independent preview service removed; producer is the only camera owner; `--preview-jpeg` taps; MJPG -> RGB -> YUYV fallback | `CHANGELOG.md`; producer tests |
+| K27 bottle-brand detector | Documented only, non-default (2026-12-03): YOLO-World + DINOv2/HSV profile, parameters, weaknesses and dataset rights; **AGPL-3.0**, no weights/reference images in git, internal-only `1015`, legal sign-off before runtime | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
 | Offline tray-corner benchmark | Complete, offline (2026-12-02): 90-frame labelled benchmark; keypoint models 4.6-5.0 px median (P1 not met); seg + known-rectangle edge fit stays the pose source | `scripts/eval_track.py`; `evidence/eval_track_20261202/` |
 | D18 hand-eye qualification gate | Complete, offline (2026-12-02): a `valid`/`deployable` claim needs a qualified record and evidence receipt | `docs/HANDEYE-QUALIFICATION.md`; `tests/test_handeye_qualification.py` |
 | R5 clock-domain and timestamp-quality registry | Complete, offline (2026-12-02): three clock domains, four quality levels, affine mapping and fail-closed budget checks | `jcheng_perception_core/clock_quality.py`; `docs/TIME_QUALITY.md` |
