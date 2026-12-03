@@ -1,6 +1,7 @@
 # Acceptance report — jcheng-perception
 
-> Status: **inconclusive** as of 2026-12-02 for v0.1.0.
+> Status: **inconclusive** as of 2026-12-02 for the v0.1.0 evidence set;
+> the v0.2.0 release candidate reuses it.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: core/synthetic pipeline, Pi 5 build, wrist real data path, wrist TF,
 > single-pose table-plane geometry, the cross-machine YOLO detection path,

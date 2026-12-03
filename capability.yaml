@@ -2,7 +2,7 @@
 # The repository is an L3 capability: it consumes camera streams and produces
 # advisory perception state. It never commands motion.
 name: jcheng-perception
-version: 0.1.0
+version: 0.2.0
 layer: L3
 status: experimental
 

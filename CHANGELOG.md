@@ -8,6 +8,8 @@ their original narrative order.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-03
+
 - Two-view metric at four tray poses (2026-12-03): one hand-guided arm pose,
   four operator-placed tray poses, camera-only. Top-vs-wrist distance medians
   52.2 / 21.1 / 51.3 / 35.8 mm, so the P3 15 mm bound is not met; dy is

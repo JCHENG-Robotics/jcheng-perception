@@ -1,6 +1,6 @@
 # jcheng-perception roadmap
 
-> Status: **v0.1.0** as of 2026-12-02. Synthetic, Pi 5, wrist-data-path,
+> Status: **v0.2.0 release candidate** as of 2026-12-03. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
 > dual-view tag run are verified; the host/GPU path defaults to Jazzy and the
 > Pi edge stays on Humble. The fixed PiPER X cell frame, TCP, top-camera
