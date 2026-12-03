@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-perception
 
-> Status: **inconclusive** as of 2026-12-02 for the v0.1.0 evidence set;
+> Status: **inconclusive** as of 2026-12-03 for the v0.1.0 evidence set;
 > the v0.2.0 release candidate reuses it.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: core/synthetic pipeline, Pi 5 build, wrist real data path, wrist TF,
@@ -14,14 +14,20 @@
 > seedless tray search, the depth top-face yaw refinement, the 2026-12-02
 > dual-camera servo producer (top-only live shadow), the offline tracker and
 > tray-corner benchmark, the D18 hand-eye gate, the R5 clock-quality registry
-> and the offline ore-scene S0/S1 pipeline.
+> and the offline ore-scene S0/S1 pipeline. The 2026-12-03 additions are the
+> wrist depth audit and tray-plane fix, the three-pose wrist re-capture (a
+> negative result), the j4-band kinematic package extension, the operator
+> camera-preview retirement and the K27 bottle-brand documentation/AGPL
+> boundary (docs/config only).
 > Synthetic and partial hardware gates pass, including one dual-view run, a
 > single-board cell-target check, the 2026-12-01 depth board/box checks and the
 > 2026-12-02 camera-only servo shadow runs. The
 > full dual-view window is not repeatable, the cell frame misses its proposed
 > 5 mm hold-out gate, the translucent reagent tray is not measurable in the
-> depth band, the fused top+wrist servo path has not run on hardware,
-> multi-pose accuracy and motion integration have not run, and the
+> depth band, the fused top+wrist servo path has not run on hardware, the
+> 2026-12-03 wrist re-capture worsens the two-view residual (59-69 mm) and the
+> P3 15 mm bound stays unmet, multi-pose accuracy and motion integration have
+> not run, and the
 > advisor client and relay are not deployed in the pipeline, so this is not a
 > metric perception acceptance.
 > No motion command was sent by this repository; the wrist hand-eye used a
@@ -32,7 +38,7 @@
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (331 passed, 2 skipped, 2026-12-02) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (358 passed, 2 skipped, 2026-12-03) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |
@@ -52,6 +58,10 @@
 | Tray-corner benchmark | `scripts/eval_track.py` on 90 labelled frames | L1 (offline) | pass with a **negative** result — full-frame keypoints 4.64 px median / 16.18 px p95, ROI-crop 5.01 / 19.35, both above the 1 px P1 criterion; seg + known-rectangle edge fit stays the pose source (0.62 px) | `evidence/eval_track_20261202/` |
 | D18 hand-eye qualification gate | `tests/test_handeye_qualification.py` | L1 | pass — a `valid`/`deployable` claim requires ≥8 poses, C/LOO ≤5 mm/1°, reprojection ≤1 px, qualified intrinsics/clock and an evidence receipt; no claim is promoted | `docs/HANDEYE-QUALIFICATION.md` |
 | R5 clock-domain/quality registry | `tests/test_clock_quality.py` | L1 | pass — three domains, four quality levels, affine mapping with drift/residual, fail-closed unknown-clock and over-budget rejection; mapped stamps never self-promote | `docs/TIME_QUALITY.md` |
+| Wrist depth audit and tray-plane fix | `tests/test_servo_observation.py`; three-pose camera-only re-capture | L1 + L5 (camera only) | **negative** — the depth path engages (sigma 0.0022, z 12.2 mm at pose C) but the wrist-to-top distance is 59-69 mm (vs 52.6 mm fallback) and the residual follows the pose; the P3 15 mm bound is still unmet | `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`; `evidence/two_view_20261203/` |
+| j4-band kinematic package | 16 fixed-board poses, second board placement mapped by `board_alignment.json` | L5 (commanded motion, camera only) | **partial** — board spread 4.31 mm (0.62 deg), leave-one-out max 4.82 mm (0.92 deg); j4 55-56 deg still extrapolated; P3 two-view re-test not passed | `config/wrist_kinematics_piper_x.yaml`; `evidence/kinematic_20261203/` |
+| Operator camera preview retirement | producer-only camera ownership; `--preview-jpeg` tap; MJPG -> RGB -> YUYV | L1 | pass, offline — the independent preview service and its tests are removed; other tools read the tap copies | `CHANGELOG.md`; `tests/test_servo_observation.py`; producer tests |
+| K27 bottle-brand detector profile | docs/config only | L0 | documented, **not a runtime gate** — YOLO-World (AGPL-3.0) + DINOv2/HSV profile, no weights or reference images, internal-only dataset, ADR 0005 licence boundary | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
 | ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
@@ -120,6 +130,9 @@
 | Depth absolute accuracy | The depth/colour rectangles differ 23 mm in y on the lidded box and the 0.8446 scale root cause is unknown | No absolute-accuracy claim; the MVE still needs a sanity gate |
 | Translucent reagent-tray depth | The transparent top returns the internal compartment grid; the MVE size gate rejects the payload | The tray uses the colour path; depth cannot localise it |
 | Fused top+wrist servo on hardware | Only top-only camera shadow runs exist; the wrist view was rejected with the arm parked at zero, and the wrist raw depth scale is Unverified | The dual-view accuracy and the wrist metric scale are unproven |
+| Wrist two-view metric after the 2026-12-03 re-capture | The depth path is active but measures 59-69 mm across poses (worse than the 52.6 mm fallback) and the residual follows the pose | The P3 15 mm bound is unmet; the wrist stays advisory (top-primary) |
+| j4 58-74 deg kinematic model | The 16-pose package improves the board fit (4.31 mm spread) but the P3 two-view re-test has not passed; j4 55-56 deg is extrapolated | The wrist FK in the servo band is not validated |
+| K27 bottle-brand detector accuracy/licence | Documentation/config only; no weights, no reference images, no runtime import, internal-only dataset | Detection quality is unmeasured and AGPL/commercial licensing is unresolved |
 | Servo tracker in a closed loop | The tracker is offline/shadows only; prediction wins only on a constant-velocity simulation and holds beat extrapolation on a start-stop sweep | Control must gate on `source_age_s <= 0.25`; no closed-loop claim |
 | Keypoint tray pose | The YOLO11n-pose models are 4.6-5.0 px median, above the 1 px P1 criterion, with 68 training frames and a low-contrast rim | Keypoints stay a coarse seed/tracker, not a pose source |
 | Moving-target object identity | The 10 Hz shadow run saved no in-motion frame; identity is inferred from trajectory smoothness | The moving-target result is a consistency check, not a tracked-identity claim |
@@ -152,6 +165,12 @@
 - The repository does not consume the interface contract at runtime (current
   `jcheng-interfaces` v0.6.0); this is an explicit waiver recorded in the
   ecosystem acceptance, not an adoption.
+- The 2026-12-03 wrist re-capture is a negative metric result: the depth path
+  engages but the two-view residual is 59-69 mm and pose-dependent. It does not
+  establish the wrist as a metric view.
+- The K27 detector profile adds no runtime path, weights or reference images.
+  Ultralytics YOLO-World is AGPL-3.0 and needs legal sign-off or a commercial
+  licence before any runtime/service use; the `1015` dataset is internal-only.
 - The systemd split stack was installed and observed on the robot on
   2026-11-25; the 22 deploy tests are static checks, not a runtime gate.
 - The advisor client is not part of the running pipeline; its two-frame HTTP

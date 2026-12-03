@@ -8,6 +8,35 @@ their original narrative order.
 
 ## [Unreleased]
 
+- K27 bottle-brand detector documented (2026-12-03): `docs/K27_BOTTLE_BRAND.md`
+  records the two-stage YOLO-World + DINOv2/HSV reference profile, its
+  parameters (imgsz 1280, conf/iou 0.2/0.5, wrist event window, brand/negative
+  sets), known weaknesses and the `1015` dataset rights (internal-only,
+  `consent: not recorded`, `redistribution: none`). ADR 0005
+  (`docs/adr/0005-promptable-detector-licence-boundary.md`) keeps the
+  promptable detector **optional and non-default**: Ultralytics YOLO-World is
+  **AGPL-3.0**, no weights or brand reference images enter git, runtime/service
+  use needs legal sign-off or a commercial licence, and the optional annotation
+  code stays in `jcheng-learning`. `LICENSE-REVIEW.md` gains the YOLO-World row;
+  only `config/k27_bottle_brand.yaml` is added here. No runtime import and no
+  motion command.
+- Wrist depth audit and tray-plane fix (2026-12-03): `_sample_corner_depth`
+  treats an out-of-frame corner as NaN (no wrapped slice) and drops the
+  65535/zero sentinels; the fallback deprojects undistorted corners; the tray
+  depth path samples a 7x7 inset grid and fits the tray-top plane instead of
+  gating on corner heights; a view without a usable depth plane raises
+  `ServoObservationError` ("wrist view rejected") instead of blending a biased
+  monocular rectangle. A three-pose re-capture with the depth path active is a
+  **negative** result: 59-69 mm wrist-to-top (vs 52.6 mm fallback) with a
+  pose-dependent residual, pointing at the j4 58-74 deg kinematic gap.
+  `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`;
+  `evidence/two_view_20261203/`. The P3 15 mm bound stays unmet, top-primary
+  stands and the wrist metric stays Unverified.
+- Operator camera preview retired (2026-12-03): the independent preview service
+  (`deploy/preview/`, its systemd user unit and tests) is removed; the
+  perception producer is the only camera owner and `--preview-jpeg` publishes
+  `<top|wrist>.jpg` copies. Colour profile falls back MJPG -> RGB -> YUYV.
+
 - Wrist kinematic package, j4 extension (2026-12-03): six new fixed-board poses
   at j4 65-89 deg (commanded motion, operator-authorized) merged with the
   seven 2026-12-03 poses refit the 23-parameter package over 13 poses: board
