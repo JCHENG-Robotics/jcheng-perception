@@ -161,7 +161,7 @@ def test_wrist_observation_recovers_a_synthetic_plane_rect() -> None:
     assert abs(observed_yaw - yaw) <= math.radians(1.0)
 
 
-def test_wrist_observation_ignores_corner_depth_on_the_gripper() -> None:
+def test_wrist_observation_uses_the_tray_plane_when_corners_hit_the_gripper() -> None:
     """A near gripper jaw must not lift the tray target off its plane."""
     specs, _ = load_servo_configs(SERVO_CONFIG)
     spec = specs["wrist_305"]
@@ -196,8 +196,11 @@ def test_wrist_observation_ignores_corner_depth_on_the_gripper() -> None:
         depth_scale_m=0.001,
         height_m=HEIGHT,
     )
+    # The inset grid lands on the tray top, so the plane fit is used and the
+    # two gripper corners are projected onto it instead of pulling the target.
     assert abs(observation.position_base[2] - HEIGHT) <= 0.005
-    assert observation.detection_score == 0.6  # plane fallback
+    assert observation.detection_score == 0.9
+    assert np.linalg.norm(observation.position_base - center) <= 0.003
 
 
 def test_wrist_observation_yaw_uses_the_cell_plane_on_an_oblique_view() -> None:
@@ -507,3 +510,47 @@ def test_plane_corners_round_trip_through_the_projection_homography() -> None:
     pixels = query[:, :2] / query[:, 2:3]
     recovered = _plane_corners(pixels, np.linalg.inv(homography))
     assert np.allclose(recovered, corners, atol=1e-6)
+
+def test_wrist_observation_fits_the_plane_of_a_grid_tray() -> None:
+    """A recessed grid (reagent tray) must not force the monocular fallback."""
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["wrist_305"]
+    cell_from_camera = np.array([
+        [1.0, 0.0, 0.0, 0.30],
+        [0.0, -1.0, 0.0, 0.00],
+        [0.0, 0.0, -1.0, 0.40],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+    center = np.array([0.30, 0.00, HEIGHT])
+    yaw = 0.10
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, yaw)
+    depth = np.full((480, 640), 0.383 / 0.001, dtype=np.float32)
+    homography = projection_homography(spec.intrinsics, cell_from_camera, HEIGHT)
+    c, s = math.cos(yaw), math.sin(yaw)
+    corners = np.array([
+        [-LENGTH / 2, -WIDTH / 2], [LENGTH / 2, -WIDTH / 2],
+        [LENGTH / 2, WIDTH / 2], [-LENGTH / 2, WIDTH / 2]])
+    corners = corners @ np.array([[c, -s], [s, c]]).T + center[:2]
+    query = np.column_stack([corners, np.ones(4)]) @ homography.T
+    pixels = query[:, :2] / query[:, 2:3]
+    # 3x3 recessed cells 15 mm below the rim, inside the tray rectangle.
+    for i in range(1, 8):
+        for j in range(1, 8):
+            if (i + j) % 2:
+                continue
+            u = pixels[:, 0].mean() + (i - 4) * 12.0
+            v = pixels[:, 1].mean() + (j - 4) * 12.0
+            x, y = int(round(u)), int(round(v))
+            depth[max(0, y - 3):y + 4, max(0, x - 3):x + 4] = 0.398 / 0.001
+    observation = wrist_observation(
+        image,
+        depth,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        depth_scale_m=0.001,
+        height_m=HEIGHT,
+    )
+    assert observation.detection_score == 0.9
+    assert abs(observation.position_base[2] - HEIGHT) <= 0.005
+    assert np.linalg.norm(observation.position_base - center) <= 0.006
