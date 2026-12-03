@@ -38,8 +38,16 @@ recalibration of the wrist camera, not a one-line offset.
 wrist intrinsics from the 2026-11-30 calibration. A synthetic test recovers a
 known flange->camera transform to < 1 mm / 0.5 deg.
 
-## Status
+## Status (2026-12-03)
 
-Tool ready and tested; the recalibration capture is pending. Until it lands,
-moving-target servo stays top-primary (top 1.0 / wrist 0) and the wrist metric
-is Unverified.
+The first session attempted 4 fixed-board poses (board PnP 0.069-0.105 px).
+The 4-pose TSAI **fails its gates**: 22.75 mm base spread / 3.06 deg rotation
+spread. Leave-one-out shows pose 3 (joint1 83.9 deg) as the rotation outlier
+(dropping it: 16.5 mm / 0.70 deg), and the 2026-11-30 matrix gives 45.1 mm /
+3.94 deg at the same poses. The board detection is sub-0.11 px, so the
+inconsistency is in the arm pose model: the runtime FK is off by ~3 deg at the
+base-rotated pose. A single tool transform cannot fix this; a kinematic
+calibration (joint zero offsets / link lengths measured across the working
+range) is required, or moving-target servo stays top-primary. The tool and the
+gates remain valid: the gates correctly rejected the solve. Evidence
+`evidence/handeye_20261203/`.

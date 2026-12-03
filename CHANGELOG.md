@@ -8,6 +8,17 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Hand-eye recalibration attempt (2026-12-03): four fixed-board poses
+  (11x8 / 17 mm, board PnP 0.069-0.105 px). The 4-pose TSAI fails its gates:
+  22.75 mm fixed-board base spread / 3.06 deg rotation spread. Pose 3
+  (joint1 83.9 deg) is the rotation outlier (dropping it gives 16.5 mm /
+  0.70 deg), and the 2026-11-30 tool matrix gives 45.1 mm / 3.94 deg at the
+  same poses. The inconsistency is in the arm pose model (runtime FK ~3 deg
+  off at the base-rotated pose), not in the board detection or a missing
+  tool offset; a single hand-eye transform cannot meet the 15 mm P3 bound.
+  Next: kinematic calibration over the working range, or top-primary. The
+  tool and its gates remain valid. Evidence `evidence/handeye_20261203/`.
+
 - Wrist hand-eye recalibration tooling (2026-12-03): `scripts/handeye_calibrate.py`
   takes static poses (one wrist frame + measured joints per pose), detects the
   known 11x8 / 17 mm board with `findChessboardCornersSB`, solves the pose with
