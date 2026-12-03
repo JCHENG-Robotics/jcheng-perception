@@ -447,3 +447,27 @@ def test_fuse_servo_target_accepts_a_rectangle_yaw_flip() -> None:
         ((math.radians(payload["yaw_deg"]) + math.pi / 2.0) % math.pi)
         - math.pi / 2.0)
     assert yaw_error < math.radians(2.0)
+
+
+def test_top_observation_falls_back_when_the_prior_is_stale() -> None:
+    """A prior outside the crop radius must not starve the detector.
+
+    The 2026-12-03 P4 attempt lost the tray because the last target was
+    0.24 m from the re-placed tray and the ±0.09 m prior window excluded it.
+    """
+    specs, _ = load_servo_configs(SERVO_CONFIG)
+    spec = specs["top_335l"]
+    cell_from_camera = transform_between(
+        load_cell_frame(CELL_CONFIG), "cell", "camera_color_optical_frame")
+    center = np.array([0.30, 0.05, HEIGHT])
+    image = _render_rect(spec.intrinsics, cell_from_camera, center, 0.10)
+    stale_prior = np.array([0.30, -0.12])  # 0.17 m away, outside the window
+    observation = top_observation(
+        image,
+        camera_matrix=spec.intrinsics,
+        distortion=np.zeros(5),
+        cell_from_camera=cell_from_camera,
+        height_m=HEIGHT,
+        position_prior=stale_prior,
+    )
+    assert np.linalg.norm(observation.position_base - center) <= 0.01
