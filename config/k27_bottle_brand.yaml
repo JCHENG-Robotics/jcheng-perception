@@ -1,0 +1,49 @@
+# K27 bottle-brand detector profile.
+#
+# Documentation/config only: this file records the parameters of the K27
+# two-stage detector. It is NOT a runtime default, and it does not ship weights.
+# See docs/K27_BOTTLE_BRAND.md and docs/adr/0005-promptable-detector-licence-boundary.md.
+schema: jcheng.perception.k27_bottle_brand.v1
+id: k27_bottle_brand_20261203
+status: reference
+licence:
+  backend: AGPL-3.0 (Ultralytics)
+  weights: user-supplied, outside git
+  dataset: internal-only (1015, consent not recorded)
+detector:
+  backend: ultralytics_yolo_world
+  weights:
+    quality: yolov8m-worldv2.pt   # user-supplied; not in this repository
+    speed: yolov8s-worldv2.pt     # user-supplied; not in this repository
+  imgsz: 1280
+  conf: 0.2
+  iou: 0.5
+  camera:
+    width: 640
+    height: 480
+    fps: 30
+brand:
+  embedding: dinov2_vit_small_patch14_lvd142m   # timm; Apache-2.0 code, weight card terms to be recorded
+  references_per_brand: 2
+  negatives: 4
+  hsv_fallback: true
+  brands: [coke, fanta, glass, sprite]
+windows:
+  gripper_close:
+    before_s: 0.3
+    after_s: 0.1
+    pad_frames: 20
+  wrist_event:
+    before_s: -1.0
+    after_s: 1.5
+dataset:
+  name: 1015
+  fps: 25
+  episodes: 41
+  frames: 20652
+  rights: internal-only
+notes:
+  - "The 1015 dataset is already imported as k27-20261015-dualarm-41; do not copy it again."
+  - "The brand reference images have no recorded provenance; do not redistribute them."
+  - "The offline detector is detector.py (a port of stream.py) in the 5090 K27-Agent tree."
+  - "Ultralytics weights and code are AGPL-3.0; this profile is optional and non-default."
