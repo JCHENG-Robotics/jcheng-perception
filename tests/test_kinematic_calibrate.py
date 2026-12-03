@@ -90,3 +90,31 @@ def test_holdout_predicts_a_pose_it_was_not_fitted_on():
 def test_fit_needs_enough_poses():
     with pytest.raises(Exception):
         kc.fit(synthetic_poses(count=4), NOMINAL, TRUE_HANDEYE)
+
+
+def test_board_fixed_removes_the_translation_gauge():
+    """A fixed board pose keeps the chain anchored instead of drifting with it."""
+    links = NOMINAL
+    handeye = np.eye(4)
+    handeye[:3, 3] = [0.01, -0.05, 0.03]
+    board = np.eye(4)
+    board[:3, 3] = [0.30, 0.02, 0.017]
+    board[:3, :3] = kc._rotation([0.0, 0.0, math.radians(3.0)])
+    # Synthetic rows that the fixed board explains exactly.
+    poses = []
+    for joints in ([0, 80, -100, 89, 3, 2], [10, 82, -95, 85, 5, -10],
+                   [0, 78, -102, 60, 2, 20], [-12, 81, -98, 70, 4, 8],
+                   [6, 83, -101, 65, 1, -6]):
+        joints_rad = np.radians(np.asarray(joints, dtype=np.float64))
+        flange = kc.fk(joints_rad, links, np.zeros(6), np.zeros(5))
+        cam_board = np.linalg.inv(flange @ handeye) @ board
+        poses.append({
+            'joints_deg': joints,
+            'T_cam_board': cam_board.reshape(-1).tolist(),
+        })
+    result, _ = kc.fit(poses, links, handeye, board_fixed=board)
+    assert result['board_fixed'] is True
+    assert result['poses'] == len(poses)
+    assert np.allclose(np.asarray(result['T_base_board']).reshape(4, 4),
+                       board, atol=1e-9)
+    assert result['after']['position_mm'] <= 1e-3
