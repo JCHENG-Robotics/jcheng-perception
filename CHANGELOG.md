@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Two-view metric at four tray poses (2026-12-03): one hand-guided arm pose,
+  four operator-placed tray poses, camera-only. Top-vs-wrist distance medians
+  52.2 / 21.1 / 51.3 / 35.8 mm, so the P3 15 mm bound is not met; dy is
+  consistently positive (+16 to +52 mm) and dx changes sign, pointing to a
+  chain/hand-eye offset plus a view-dependent component. The 30 mm fusion
+  gate rejected two poses, passed one at 42 % and passed one at 100 % (which
+  would blend a 21 mm-biased wrist at 0.7). Moving-target servo therefore
+  stays top-primary until the wrist metric is corrected; the wrist metric is
+  Unverified at these poses. Evidence `evidence/two_view_20261203/`.
+
 - Two-view agreement logging and metric (2026-12-03): the live producer
   accepts `--view-log` and writes one JSONL record per frame with the top and
   wrist observations (pose, yaw, depth, sigma) or the rejection reason, before
