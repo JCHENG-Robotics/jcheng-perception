@@ -8,6 +8,17 @@ their original narrative order.
 
 ## [Unreleased]
 
+- P3 analysis correction (2026-12-03): the four captures each carried a
+  different arm pose (joint1 18-51 deg, joint6 16 to -75 deg) as well as a
+  different tray pose. Fitting `wrist - top = offset + k * (top - camera)`
+  over the 119 paired frames leaves 23.3 mm (offset only), 20.2 mm (offset +
+  radial depth scale, k = 0.075) and 20.4 mm (radial scale + tool-matrix
+  translation) median residual, so the disagreement is not a depth scale or
+  a constant chain offset. It varies with the arm pose, i.e. a hand-eye/FK
+  calibration error and/or a view-dependent wrist plane-fit bias. P3's fix is
+  a proper hand-eye recalibration (known board, TSAI, several arm poses).
+  The top-primary decision stands; the wrist metric is Unverified.
+
 - Two-view metric at four tray poses (2026-12-03): one hand-guided arm pose,
   four operator-placed tray poses, camera-only. Top-vs-wrist distance medians
   52.2 / 21.1 / 51.3 / 35.8 mm, so the P3 15 mm bound is not met; dy is
