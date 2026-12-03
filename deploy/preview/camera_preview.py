@@ -337,6 +337,11 @@ class Camera:
                 except Exception:  # noqa: BLE001 - fall back to the default mode
                     profile = profiles.get_default_video_stream_profile()
                 config.enable_stream(profile)
+                # A producer may have requested the camera while the pipeline
+                # was being created; never start against an active request.
+                if self._yield_requested():
+                    raise RuntimeError(
+                        "yielding to the perception producer (pre-start)")
                 pipeline.start(config)
                 with self._lock:
                     self.node = f"orbbec:{self.spec}"
@@ -647,7 +652,7 @@ def main():
                       flush=True)
                 server.shutdown()
                 return
-            time.sleep(0.5)
+            time.sleep(0.25)
 
     if request_path is not None:
         threading.Thread(target=_monitor_modes, name="mode-monitor",

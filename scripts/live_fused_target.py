@@ -364,6 +364,10 @@ def main(argv=None) -> int:
     # before _open, not after. The file carries our PID; the preview service
     # clears a stale one.
     preview_top = preview_wrist = owner_path = None
+    if not args.preview_jpeg and Path("/dev/shm/jcheng-preview").is_dir():
+        print("warning: /dev/shm/jcheng-preview exists (preview service "
+              "running?); pass --preview-jpeg so the service yields the "
+              "camera instead of holding it", file=sys.stderr)
     if args.preview_jpeg:
         preview_top = _JpegTap(args.preview_jpeg, "top")
         preview_wrist = _JpegTap(args.preview_jpeg, "wrist")

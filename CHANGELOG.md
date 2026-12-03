@@ -8,6 +8,13 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Preview hand-off hardening (2026-12-03): the preview service re-checks the
+  producer's request immediately before `pipeline.start` (a request that lands
+  during an open aborts instead of racing) and the mode monitor polls every
+  0.25 s; the producer prints a warning when the shared preview directory
+  exists but `--preview-jpeg` is missing (a run without it cannot make the
+  preview yield). The ops rules (one producer, keep the service running,
+  do not share a USB hub with the CAN adapters) are in `deploy/preview/README.md`.
 - Operator preview service (2026-12-03): `deploy/preview/` versions the
   operator-side camera preview service that the Studio PiPER overview uses —
   `camera_preview.py` (Orbbec SDK colour + V4L2, MJPEG on 127.0.0.1:8082,
