@@ -147,6 +147,22 @@ def _camera_pose(args, kin, chain, cell_registry, phi, state):
     return top_from_camera, wrist_from_camera, values
 
 
+def _view_record(observation, error):
+    """Return a JSON-ready summary of one view's observation or rejection."""
+    if observation is None:
+        return {"ok": False, "error": str(error)[:160] if error else ""}
+    yaw = yaw_from_quaternion(observation.orientation_base)
+    return {
+        "ok": True,
+        "position_m": [float(value) for value in observation.position_base],
+        "yaw_deg": math.degrees(((yaw + math.pi / 2.0) % math.pi)
+                                - math.pi / 2.0),
+        "depth_m": float(observation.depth_m),
+        "sigma_xy_m": float(math.sqrt(observation.covariance_base[0][0])),
+        "sigma_yaw_rad": float(observation.orientation_sigma_rad or 0.0),
+    }
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--top-serial", default="CP2C8630023G")
@@ -187,6 +203,9 @@ def main(argv=None) -> int:
                         help="debug: use only one view")
     parser.add_argument("--debug-dir", default=None,
                         help="save colour/depth frames for bring-up")
+    parser.add_argument("--view-log", default=None,
+                        help="write one JSONL record per frame with the top "
+                             "and wrist observations (accepted or rejected)")
     parser.add_argument("--phase", default="FINE",
                         choices=("COARSE", "ACQUIRE", "FINE"))
     parser.add_argument("--tracker", default="off",
@@ -248,6 +267,10 @@ def main(argv=None) -> int:
         640, 480, ob.OBFormat.Y16, 30))
     wrist_config.set_align_mode(ob.OBAlignMode.SW_MODE)
     out_path = Path(args.out)
+    view_log = None
+    if args.view_log:
+        view_log = open(Path(args.view_log).expanduser(), "w",
+                        encoding="utf-8")
     shadow = None
     shadow_log = None
     if args.tracker == "shadow":
@@ -334,6 +357,7 @@ def main(argv=None) -> int:
             stamp_ns = int(top_frame.get_timestamp_us()) * 1000
             observations = []
             wrist_seen = None
+            wrist_error = None
             try:
                 wrist_seen = wrist_observation(
                     wrist_color,
@@ -347,6 +371,7 @@ def main(argv=None) -> int:
                     capture_ns=stamp_ns,
                 )
             except Exception as error:
+                wrist_error = error
                 print("wrist view rejected:", error, flush=True)
             # The tray is static: prefer the last accepted target as the top
             # candidate prior; before the first target, the close-range wrist
@@ -357,6 +382,7 @@ def main(argv=None) -> int:
             elif wrist_seen is not None:
                 prior = wrist_seen.position_base[:2]
             top_seen = None
+            top_error = None
             try:
                 top_seen = top_observation(
                     top_color,
@@ -369,7 +395,20 @@ def main(argv=None) -> int:
                     position_prior=prior,
                 )
             except Exception as error:
+                top_error = error
                 print("top view rejected:", error, flush=True)
+            if view_log is not None:
+                joints = ([float(value) for value in state[1]]
+                          if state is not None else None)
+                view_log.write(json.dumps({
+                    "stamp_ns": stamp_ns,
+                    "frame_index": frame_index,
+                    "joints_rad": joints,
+                    "wrist_depth_scale_m": depth_scale,
+                    "top": _view_record(top_seen, top_error),
+                    "wrist": _view_record(wrist_seen, wrist_error),
+                }, sort_keys=True) + "\n")
+                view_log.flush()
             if top_seen is not None and wrist_seen is not None:
                 # The top sees the whole rectangle; use its long axis to
                 # resolve a cropped wrist view's 90 degree ambiguity. This is
@@ -453,6 +492,8 @@ def main(argv=None) -> int:
                 "at " + target["host_time"],
                 flush=True)
     finally:
+        if view_log is not None:
+            view_log.close()
         if shadow_log is not None:
             shadow_log.close()
         for pipeline in (top_pipeline, wrist_pipeline):
