@@ -56,10 +56,14 @@ the system planner keeps the URDF/touch-point chain.
 
 The P3 re-test (2026-12-03, one P3-like pose) still shows **52.6 mm**
 top-vs-wrist; the A/B confirms the calibrated chain is active (the wrist
-measurement moves by (-40.9, -5.4) mm), so the residual is the **wrist
-depth/plane tray fit**, not the camera extrinsic (board-based held-out 2-7 mm).
-The P3 bound is not met; the next investigation is the wrist depth scale /
-plane fit for the tray. Top-primary stands.
+measurement moves by (-40.9, -5.4) mm). The 2026-12-03 wrist audit
+(`docs/WRIST_DEPTH_AUDIT.md`) corrects the earlier reading: the wrist **depth
+path never ran** in any P3 capture (all 143 records carry the fixed-height
+fallback constants `z = 0.017`, `sigma_xy = 0.006`), so the residual is the
+monocular pixel-rect fallback under a cropped, oblique view, not a depth/plane
+fit and not the camera extrinsic. The P3 bound is not met. Top-primary stands;
+the next step is a `--debug-dir` re-capture (the P3 and retest runs saved no
+frames) followed by an offline replay.
 
 The older plan (before the application) was:
 

@@ -16,6 +16,15 @@ their original narrative order.
   deployment of record stays on the Orin under `~/Projects/piper-collection/`;
   this copy exists so the camera-sharing protocol and the mode logic are
   reviewable and tested (`tests/test_camera_preview.py`).
+- Wrist tray audit (2026-12-03): the P3 two-view residual (52.6 mm) is the
+  fixed-height monocular fallback, not a depth/plane fit — all 143 wrist
+  records across the P3 captures and the retest carry the fallback constants
+  (z 0.017, sigma 0.006) because the depth gate rejects the cropped, oblique
+  visible band. Fixes: `_sample_corner_depth` (a corner outside the frame is
+  NaN instead of a wrapped slice, the 65535/zero sentinels are dropped) and
+  the fallback deprojects undistorted corners. `docs/WRIST_DEPTH_AUDIT.md`
+  records the findings and the next experiment; the P3 bound stays unmet and
+  the wrist metric Unverified. Top-primary stands.
 - Operator preview tap (2026-12-03): `live_fused_target.py --preview-jpeg DIR`
   re-publishes the camera's own MJPG colour frames (top and wrist) as
   `<DIR>/<top|wrist>.jpg` (atomic replace, best-effort). The Orbbec SDK owns a
