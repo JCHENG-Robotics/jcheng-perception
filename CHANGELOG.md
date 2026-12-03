@@ -8,6 +8,20 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Wrist kinematic calibration (2026-12-03): `scripts/kinematic_calibrate.py`
+  fits 6 joint zeros, 5 link-length corrections, the flange->camera transform
+  and one fixed board pose over fixed-board captures (scipy least squares,
+  weak gauge priors, leave-one-out). Seven training poses plus three held-out
+  working-range poses: board spread 29.8 -> 1.75 mm (3.21 -> 0.46 deg);
+  leave-one-out max 6.73 mm; held-out 4.5 / 2.4 / 7.0 mm versus 26.0 / 18.6 /
+  37.1 mm for the nominal model. The fitted length corrections (-34/-37/
+  -21 mm) are not plausible URDF errors; they behave like a rigid
+  approximation of gravity/deflection, and the absolute scale is not
+  identifiable from a monocular board with a free board pose, so the package
+  must be applied together. Not applied to the runtime config yet; the P3
+  four-capture re-test is the acceptance gate. `docs/KINEMATIC_CALIBRATION.md`
+  and `evidence/kinematic_20261203/`.
+
 - Hand-eye recalibration attempt (2026-12-03): four fixed-board poses
   (11x8 / 17 mm, board PnP 0.069-0.105 px). The 4-pose TSAI fails its gates:
   22.75 mm fixed-board base spread / 3.06 deg rotation spread. Pose 3
