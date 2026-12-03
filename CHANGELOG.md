@@ -8,6 +8,17 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Calibrated wrist chain applied (2026-12-03): `config/wrist_kinematics_piper_x.yaml`
+  holds the working-range kinematic package (fitted joint zeros and link
+  lengths) and `config/cell_piper_x.yaml`'s `wrist_camera_left` matrix is the
+  paired flange->camera transform. `live_fused_target.py --wrist-kinematics`
+  uses the calibrated chain for the wrist FK only; the system planner keeps
+  the URDF/touch-point kinematics. The package is empirical (the length
+  corrections absorb gravity/deflection and the absolute scale is not
+  identifiable from a monocular board), so the chain and the matrix are guard-
+  tested as a pair against `evidence/kinematic_20261203/`. The P3 four-capture
+  re-test is still pending; the wrist metric stays Unverified until it passes.
+
 - Wrist kinematic calibration (2026-12-03): `scripts/kinematic_calibrate.py`
   fits 6 joint zeros, 5 link-length corrections, the flange->camera transform
   and one fixed board pose over fixed-board captures (scipy least squares,

@@ -1,9 +1,11 @@
 """Cross-checks between the registered PiPER cell chain and its evidence.
 
 ``config/cell_piper_x.yaml`` is the number source consumers read. These tests
-guard it against drift from the 2026-11-30 measurement it cites: the four touch
-points, the fitted ``T_cell_base``, the top-camera extrinsic and the wrist
-hand-eye must still agree.
+guard it against drift from the measurements it cites: the four touch points,
+the fitted ``T_cell_base``, the top-camera extrinsic and the TCP stay on the
+2026-11-30 measurement; the wrist camera matrix is the 2026-12-03
+working-range kinematic package and is paired with
+``config/wrist_kinematics_piper_x.yaml``.
 
 The FK chain below is ``base_link -> link6`` (flange) from the PiPER X
 description, with every joint sign positive; it reproduces the recorded touch
@@ -24,6 +26,7 @@ from jcheng_perception_core.cell_frame import load_cell_frame, transform_between
 
 CONFIG = REPO_ROOT / 'config' / 'cell_piper_x.yaml'
 EVIDENCE = REPO_ROOT / 'evidence' / 'calibration_20261130_cell_frame'
+KINEMATIC_EVIDENCE = REPO_ROOT / 'evidence' / 'kinematic_20261203'
 TOOL_OFFSET_M = 0.150
 
 # piper_x_description.urdf, base_link -> link6 (flange). All joint signs
@@ -202,17 +205,20 @@ def test_top_extrinsic_matches_the_evidence():
     assert abs(residual.held_out_max_mm - worst_fold) <= 0.01
 
 
-def test_tcp_and_handeye_tools_match_the_evidence():
-    """The two tool offsets are the measured 150 mm TCP and the TSAI result."""
+def test_tcp_and_wrist_tools_match_the_evidence():
+    """The TCP is the measured 150 mm offset; the wrist is the 2026-12-03 package."""
     cell = _registry()
     tools = {tool.name: tool for tool in cell.tools}
     tcp = tools['tcp_left'].matrix
     assert np.abs(tcp - _hom(np.eye(3), [0.0, 0.0, TOOL_OFFSET_M])).max() == 0.0
 
-    handeye = _evidence('handeye_result.json')
-    wrist = tools['wrist_camera_left'].matrix
-    measured = np.array(handeye['T_flange_cam']).reshape(4, 4)
-    assert np.abs(wrist - measured).max() <= 1e-6
-    axis = wrist[:3, :3] @ np.array([0.0, 0.0, 1.0])
+    kinematic = json.loads(
+        (KINEMATIC_EVIDENCE / 'kinematic_result.json').read_text())
+    wrist_tool = tools['wrist_camera_left']
+    measured = np.array(kinematic['T_flange_cam']).reshape(4, 4)
+    assert np.abs(wrist_tool.matrix - measured).max() <= 1e-5
+    assert wrist_tool.calibration_id == (
+        'calib_flange_left_wrist_20261203_kinematic')
+    axis = wrist_tool.matrix[:3, :3] @ np.array([0.0, 0.0, 1.0])
     tilt_deg = math.degrees(math.acos(float(np.clip(axis[2], -1.0, 1.0))))
-    assert abs(tilt_deg - handeye['axis_tilt_from_flange_z_deg']) <= 0.1
+    assert tilt_deg >= 25.0

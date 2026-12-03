@@ -1,0 +1,23 @@
+# PiPER X wrist kinematics for the calibrated wrist view (2026-12-03).
+#
+# This is the working-range empirical model fitted from fixed-board captures
+# (evidence/kinematic_20261203/). It is used only by the perception wrist path
+# (`live_fused_target.py --wrist-kinematics`); the system planner keeps the
+# URDF/touch-point kinematics. The length corrections are not physical (they
+# absorb gravity/deflection over the working range), so they must stay paired
+# with the calibrated flange->camera matrix in cell_piper_x.yaml; applying
+# only one of the two breaks the pair.
+schema: jcheng.system.arm_kinematics.v1
+chain: arm
+base_link: base_link
+tip_link: link6
+joints: [joint1, joint2, joint3, joint4, joint5, joint6]
+links:
+  - {xyz: [0.0, 0.0, 0.123033], rpy: [0.0, 0.0, -3.141592467]}
+  - {xyz: [0.0, 0.0, 0.0], rpy: [1.570796327, -0.145611575, 0.0]}
+  - {xyz: [0.251325, 0.0, 0.0], rpy: [0.0, 0.0, 2.853778754]}
+  - {xyz: [0.237019, 0.0, 0.0], rpy: [0.0, 0.0, 0.070954461]}
+  - {xyz: [0.053655, 0.0, 0.0], rpy: [-1.570796327, 1.520498063, 0.0]}
+  - {xyz: [0.0, -0.035848, 0.0], rpy: [1.570796327, -0.021278153, 0.0]}
+source:
+  note: "2026-12-03 fixed-board kinematic fit; working-range empirical model"

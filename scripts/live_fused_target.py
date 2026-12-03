@@ -128,15 +128,21 @@ def _load_state(args):
     raise SystemExit("provide --state-json or --gateway with --token-file")
 
 
-def _camera_pose(args, kin, chain, cell_registry, phi, state):
-    """Return (T_cell_cam_top, T_cell_cam_wrist, joints_used)."""
+def _camera_pose(args, kin, chain, cell_registry, phi, state,
+                 wrist_chain=None):
+    """Return (T_cell_cam_top, T_cell_cam_wrist, joints_used).
+
+    ``wrist_chain`` overrides the kinematics used for the wrist extrinsic
+    only (the calibrated working-range model); the joint order is still
+    checked against the system chain.
+    """
     cell_from_base = transform_between(cell_registry, "cell", "base_link")
     names, values = state
     if names != list(chain.joints):
         raise SystemExit(
             "state joint order {!r} does not match {!r}".format(
                 names, list(chain.joints)))
-    base_from_flange = kin.forward(chain, values)
+    base_from_flange = kin.forward(wrist_chain or chain, values)
     tool = next((tool for tool in cell_registry.tools
                  if tool.name == args.wrist_tool), None)
     if tool is None:
@@ -176,6 +182,10 @@ def main(argv=None) -> int:
     parser.add_argument("--system-root", default=str(Path.home()
                                                       / "jcheng-system"))
     parser.add_argument("--kinematics", default=None)
+    parser.add_argument("--wrist-kinematics", default=None,
+                        help="optional kinematics YAML for the wrist FK only "
+                             "(the calibrated working-range model in "
+                             "config/wrist_kinematics_piper_x.yaml)")
     parser.add_argument("--state-json", default=None)
     parser.add_argument("--gateway", default=None)
     parser.add_argument("--token-file", default=None)
@@ -237,13 +247,17 @@ def main(argv=None) -> int:
     kinematics = Path(args.kinematics) if args.kinematics else (
         system_root / "configs" / "robots" / "piper_x" / "kinematics.yaml")
     chain = ArmChain.from_file(kinematics)
+    wrist_chain = chain
+    if args.wrist_kinematics:
+        wrist_chain = ArmChain.from_file(
+            Path(args.wrist_kinematics).expanduser())
     cell_registry = load_cell_frame(args.cell)
     specs, fusion = load_servo_configs(args.servo_config)
     top_spec = specs["top_335l"]
     wrist_spec = specs["wrist_305"]
     state = _load_state(args)
     top_from_camera, wrist_from_camera, _ = _camera_pose(
-        args, kin, chain, cell_registry, None, state)
+        args, kin, chain, cell_registry, None, state, wrist_chain=wrist_chain)
     phase = getattr(Phase, args.phase)
 
     ob = _load_sdk()
@@ -331,7 +345,8 @@ def main(argv=None) -> int:
                 try:
                     state = _load_state(args)
                     top_from_camera, wrist_from_camera, _ = _camera_pose(
-                        args, kin, chain, cell_registry, None, state)
+                        args, kin, chain, cell_registry, None, state,
+                        wrist_chain=wrist_chain)
                 except Exception as error:
                     print("state refresh rejected:", error, flush=True)
                     continue
