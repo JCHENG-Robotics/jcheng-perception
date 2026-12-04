@@ -174,6 +174,9 @@ def main(argv=None):
     parser.add_argument('--truth-yaw-deg', type=float, default=None)
     parser.add_argument('--truth-source', required=True,
                         choices=TRUTH_SOURCES)
+    parser.add_argument('--truth-sigma-mm', type=float, default=None,
+                        help='per-point truth uncertainty (seated slot ~1, '
+                             'hand-guided touch ~3-5); recorded for the fit')
     parser.add_argument('--note', default='')
     parser.add_argument('--replace', action='store_true',
                         help='overwrite an existing sample with the same id')
@@ -236,6 +239,8 @@ def main(argv=None):
         'truth_source': args.truth_source,
         'note': args.note,
     }
+    if args.truth_sigma_mm is not None:
+        entry['truth_sigma_mm'] = round(float(args.truth_sigma_mm), 2)
     if args.print_only:
         print(yaml.safe_dump(entry, sort_keys=False).rstrip())
         return 0

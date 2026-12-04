@@ -84,12 +84,14 @@ samples:
     truth_m: [0.19908, 0.00044]
     truth_yaw_deg: 0.97
     truth_source: seated_slot
+    truth_sigma_mm: 1.0
   - id: p350
     image: evidence/.../top_p350.png
     seed_m: [0.348, -0.005]
     seed_yaw_deg: -2.1
     truth_m: [0.375, -0.005]      # from a touch point, NOT from the top camera
     truth_source: touch_point
+    truth_sigma_mm: 5.0
 ```
 
 `seed_m` above is in the raw detector frame; the collector writes exactly the
@@ -112,7 +114,24 @@ wrong resolution, or no edge fit passes the gates, it exits 2 and fits
 nothing. A calibration record with a silently dropped point is worse than no
 record.
 
-## 5. Read the report
+## 5. Truth noise sets the gate
+
+No truth source here is millimetre-perfect: a seated slot is mechanically
+constrained (~1 mm), a hand-guided touch is worth a few millimetres, and the
+2026-11-30 four-point fit had 4.7 mm RMS. The recommendation therefore gates
+on `max(3 mm, 2 * truth_sigma_mm)` and only prefers a richer model when it
+improves the worst residual by at least one sigma. Set the sigma honestly:
+
+```bash
+python3 scripts/top_calib_multipoint.py --samples ... --truth-sigma-mm 5
+```
+
+or per sample (`truth_sigma_mm:` in the manifest, the largest one wins). A
+common offset in every truth cancels in the comparison — what matters is the
+*spread* of the truth errors, so one consistent datum is fine, a mix of
+datums is not.
+
+## 6. Read the report
 
 ```
 sample          raw x,y          truth x,y        raw err  registered  edge rms  yaw err
@@ -133,7 +152,7 @@ similarity     0.9974    -0.269   (  4.46, -1.29)    0.03    0.04  n/a
 - The affine model needs ≥ 5 points and is reported for diagnosis only; a
   camera-plane error is projective, and an affine fit mostly overfits.
 
-## 6. Apply the result
+## 7. Apply the result
 
 - **`translation`** — edit `view_bias.offset_m` in `config/cell_piper_x.yaml`,
   bump `samples:`, update the date/note and the evidence path. Keep the
@@ -145,7 +164,7 @@ similarity     0.9974    -0.269   (  4.46, -1.29)    0.03    0.04  n/a
 - **`inconclusive`** — find the bad truth point first. One wrong truth point
   poisons every model.
 
-## 7. Traps
+## 8. Traps
 
 - Moving the bracket, the camera or the arm base invalidates **all** points;
   re-run the whole set, do not mix old and new.

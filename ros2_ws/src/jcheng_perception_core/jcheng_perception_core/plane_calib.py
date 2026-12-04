@@ -207,22 +207,32 @@ def fit_plane_correction(raw, truth, models=MODELS):
     return PlaneCalibration(fits=fits, errors=errors)
 
 
-def recommend(fits, *, translation_max_mm=3.0, scale_tolerance=0.02,
-              rotation_tolerance_deg=0.5, loo_max_mm=5.0):
+def recommend(fits, *, translation_max_mm=3.0, truth_sigma_mm=0.0,
+              scale_tolerance=0.02, rotation_tolerance_deg=0.5,
+              loo_max_mm=5.0):
     """Return ``(model, reasons)`` for the simplest adequate model.
 
-    A translation is declared adequate only when its worst residual is inside
-    the gate *and* the similarity fit shows neither a meaningful scale nor a
-    meaningful rotation. Otherwise the similarity is recommended (the config
-    would need a similarity block), or the points are reported as
-    inconclusive.
+    ``truth_sigma_mm`` is the per-point uncertainty of the truth measurements.
+    A hand-guided touch is worth a few millimetres, so a 3 mm gate would call
+    every honest fit inadequate. The gate is therefore
+    ``max(translation_max_mm, 2 * truth_sigma_mm)``, and a richer model is
+    only preferred when it improves the worst residual by at least one
+    ``truth_sigma_mm`` (otherwise the improvement is inside the measurement
+    noise). A common offset in every truth cancels: only the *spread* of the
+    truth errors matters, which is what the model comparison looks at.
     """
+    gate_mm = max(float(translation_max_mm), 2.0 * float(truth_sigma_mm))
+    loo_gate_mm = max(float(loo_max_mm), 3.0 * float(truth_sigma_mm))
     reasons = []
     translation = fits.get('translation')
     similarity = fits.get('similarity')
     if translation is None:
         reasons.append('no translation fit')
-    if translation is not None and translation.max_mm <= translation_max_mm:
+    if truth_sigma_mm > 0.0:
+        reasons.append(
+            'truth sigma {:.1f} mm -> residual gate {:.1f} mm'.format(
+                truth_sigma_mm, gate_mm))
+    if translation is not None and translation.max_mm <= gate_mm:
         scale_ok = similarity is None or \
             abs(similarity.scale - 1.0) <= scale_tolerance
         rotation_ok = similarity is None or \
@@ -230,7 +240,7 @@ def recommend(fits, *, translation_max_mm=3.0, scale_tolerance=0.02,
         if scale_ok and rotation_ok:
             return 'translation', reasons + [
                 'worst translation residual {:.2f} mm <= {:.2f} mm'.format(
-                    translation.max_mm, translation_max_mm),
+                    translation.max_mm, gate_mm),
                 'similarity scale {:.4f}, rotation {:.2f} deg are small'.format(
                     similarity.scale if similarity else 1.0,
                     similarity.rotation_deg if similarity else 0.0),
@@ -242,10 +252,12 @@ def recommend(fits, *, translation_max_mm=3.0, scale_tolerance=0.02,
     elif translation is not None:
         reasons.append(
             'worst translation residual {:.2f} mm > {:.2f} mm'.format(
-                translation.max_mm, translation_max_mm))
-    if similarity is not None and similarity.max_mm <= translation_max_mm and (
+                translation.max_mm, gate_mm))
+    if similarity is not None and similarity.max_mm <= gate_mm and (
             similarity.loo_max_mm is None or
-            similarity.loo_max_mm <= loo_max_mm):
+            similarity.loo_max_mm <= loo_gate_mm) and (
+                translation is None or
+                translation.max_mm - similarity.max_mm >= truth_sigma_mm):
         return 'similarity', reasons + [
             'similarity worst {:.2f} mm, leave-one-out {:.2f} mm'.format(
                 similarity.max_mm,

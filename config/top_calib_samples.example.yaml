@@ -6,6 +6,10 @@
 # before filling this in: a circular truth (a value that came from the top
 # camera) makes the whole fit meaningless.
 #
+# truth_sigma_mm is optional and per point: a seated slot is ~1 mm, a
+# hand-guided touch a few mm. The fit gates on max(3 mm, 2 x the largest
+# sigma) and only prefers a richer model when the improvement beats it.
+#
 # Run:
 #   python3 scripts/top_calib_multipoint.py --samples <this file> \
 #       --grid-mm 16 --out evidence/<run>/report.json

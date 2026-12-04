@@ -143,6 +143,9 @@ def load_manifest(path):
                 None if entry.get('truth_yaw_deg') is None
                 else float(entry.get('truth_yaw_deg'))),
             'truth_source': source,
+            'truth_sigma_mm': (
+                None if entry.get('truth_sigma_mm') is None
+                else float(entry.get('truth_sigma_mm'))),
             'note': str(entry.get('note') or ''),
         })
     return str(document.get('frame') or DEFAULT_FRAME), parsed
@@ -206,6 +209,11 @@ def main(argv=None):
     parser.add_argument('--search-px', type=int, default=16)
     parser.add_argument('--fit-samples', type=int, default=64)
     parser.add_argument('--max-rms-mm', type=float, default=2.5)
+    parser.add_argument(
+        '--truth-sigma-mm', type=float, default=3.0,
+        help='per-point truth uncertainty; the residual gate is '
+             'max(3 mm, 2 sigma). A seated slot is ~1 mm, a hand-guided '
+             'touch a few mm')
     parser.add_argument('--out', default=None)
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
@@ -256,6 +264,9 @@ def main(argv=None):
         result, edge_rms_mm = detected
         raw_xy = np.array(result.center_m[:2], dtype=np.float64)
         truth_xy = np.array(sample['truth_m'], dtype=np.float64)
+        sigma_mm = (sample['truth_sigma_mm']
+                    if sample['truth_sigma_mm'] is not None
+                    else args.truth_sigma_mm)
         rows.append({
             'id': sample['id'],
             'raw_m': raw_xy.tolist(),
@@ -271,6 +282,7 @@ def main(argv=None):
                            - 90.0)),
             'edge_rms_mm': edge_rms_mm,
             'truth_source': sample['truth_source'],
+            'truth_sigma_mm': sigma_mm,
             'note': sample['note'],
         })
 
@@ -284,6 +296,7 @@ def main(argv=None):
         print('need at least 2 good samples to compare models', file=sys.stderr)
         return 2
 
+    truth_sigma_mm = max(row['truth_sigma_mm'] for row in rows)
     raw = np.array([row['raw_m'] for row in rows])
     truth = np.array([row['truth_m'] for row in rows])
     try:
@@ -291,7 +304,8 @@ def main(argv=None):
     except PlaneCalibError as error:
         print('cannot fit: {}'.format(error), file=sys.stderr)
         return 2
-    model, reasons = recommend(calibration.fits)
+    model, reasons = recommend(
+        calibration.fits, truth_sigma_mm=truth_sigma_mm)
 
     report = {
         'schema': 'jcheng.perception.top_calib_report.v1',
@@ -302,6 +316,7 @@ def main(argv=None):
         'intrinsics': os.path.relpath(os.path.abspath(args.intrinsics), ROOT),
         'registered_view_bias_m': (
             None if bias is None else bias.offset_m.tolist()),
+        'truth_sigma_mm': truth_sigma_mm,
         'samples': rows,
         'fits': {name: fit.to_dict()
                  for name, fit in calibration.fits.items()},

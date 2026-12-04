@@ -91,6 +91,24 @@ def test_leave_one_out_exposes_a_bad_truth_point():
     assert model == 'inconclusive'
 
 
+def test_truth_noise_relaxes_the_gate():
+    """Hand-guided truth is worth a few mm; the gate must follow it."""
+    raw = _grid()
+    truth = _truth(raw, offset=(0.027, 0.0))
+    noise = np.random.default_rng(7).normal(0.0, 0.004, truth.shape)
+    noisy = truth + noise
+    calibration = fit_plane_correction(raw, noisy)
+    assert calibration.fits['translation'].max_mm > 3.0
+    model, _ = recommend(calibration.fits)
+    assert model != 'translation'
+    model, reasons = recommend(calibration.fits, truth_sigma_mm=4.0)
+    assert model == 'translation'
+    assert any('sigma' in reason for reason in reasons)
+    # a richer model must not be chosen for an improvement inside the noise
+    assert calibration.fits['similarity'].max_mm < calibration.fits[
+        'translation'].max_mm
+
+
 def test_too_few_points_skip_the_richer_models():
     raw = np.array([[0.20, 0.0], [0.30, 0.0]])
     truth = raw + 0.02
