@@ -36,15 +36,42 @@ why the 2026-12-04 16:0x place check could not disprove the 27 mm).
 
 Place the tray (same tray, same side up) at **4–6 positions** that cover the
 working area — at least x ≈ 0.21, 0.28, 0.35 and both signs of y. For each
-position:
+position: capture a top frame, then run the collector, which measures the
+**raw** pose and appends the pair to the manifest.
 
-1. capture a top frame (`scripts/depth_capture.py --serial CP2C8630023G`);
-2. run the detector once with `--no-view-bias` to get a **raw** pose — that
-   value is both the `seed_m` for this tool and the `raw_m` you should see in
-   the report;
-3. measure the truth (section 2) and record where it came from.
+```bash
+# 1) capture on the cell host (the colour stream must come from the SDK)
+/home/ckw/Projects/piper-collection/bin/camera_owner_run.sh \
+  /home/ckw/venvs/orbbec/bin/python scripts/depth_capture.py \
+  --serial CP2C8630023G --out /tmp/calib_p1 --frames 5
 
-Copy `config/top_calib_samples.example.yaml`, fill one entry per position:
+# 2) raw pose + truth -> manifest (one call per position)
+python3 scripts/top_calib_collect.py \
+  --samples evidence/<run>/samples.yaml --id slot \
+  --image /tmp/calib_p1/color.png \
+  --grid-mm 16 \
+  --truth 0.19908 0.00044 --truth-yaw-deg 0.97 \
+  --truth-source seated_slot --note "tray seated in the slot"
+```
+
+The collector prints the raw pose, the truth and `truth − raw`, and writes
+`seed_m` as the raw pose it settled on (so a later re-run scans the same
+place). Rules it enforces:
+
+- refuse a duplicate `id` unless `--replace`;
+- refuse a manifest whose `frame` differs from the run;
+- refuse a failed detection (exit 2) rather than writing a half sample;
+- warn when `|truth − raw| > 60 mm` (usually a wrong datum or seed), but still
+  record it — a large error may be the thing you are measuring;
+- `--print-only` shows the YAML entry without touching the manifest.
+
+Without `--seed` the whole-table search runs; prefer `--seed` (plus
+`--grid-mm 16` on the translucent grid tray). The tool always runs raw and
+never applies the registered bias, so the fitted offset **replaces** the
+current `view_bias` rather than stacking on it.
+
+The manifest is plain YAML and can be edited by hand; keep `seed_m`,
+`truth_m` and `truth_source`. A filled-in example:
 
 ```yaml
 schema: jcheng.perception.top_calib_samples.v1
@@ -65,9 +92,8 @@ samples:
     truth_source: touch_point
 ```
 
-`seed_m` is in the **raw** detector frame. The tool always runs raw and never
-applies the registered bias, so the fitted offset **replaces** the current
-`view_bias` rather than stacking on it.
+`seed_m` above is in the raw detector frame; the collector writes exactly the
+value it measured.
 
 ## 4. Run it
 

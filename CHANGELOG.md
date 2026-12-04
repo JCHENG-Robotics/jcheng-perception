@@ -19,7 +19,11 @@ their original narrative order.
   evidence reproduction. New `plane_calib` core module, sample-manifest
   template `config/top_calib_samples.example.yaml`, procedure
   `docs/TOP_CALIB_MULTIPOINT.md`. No config value changed: the tool produces
-  the numbers, the operator still pastes them after review.
+  the numbers, the operator still pastes them after review. The sample
+  collection is `scripts/top_calib_collect.py` (raw pose + truth + source per
+  call, duplicate/frame/detection gates, `--print-only`), and the seed grid
+  scan is now `known_rectangle.scan_seeds` so the operator CLIs share one
+  implementation.
 - Working-plane corrections in the PiPER X cell registry (2026-12-04): two
   constant terms measured on the real robot are now part of
   `config/cell_piper_x.yaml` instead of being re-added by hand each run.

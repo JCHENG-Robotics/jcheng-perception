@@ -496,3 +496,58 @@ def detect_known_rectangle(
         seed_shift_m=shift,
         seed_yaw_shift_rad=yaw_shift,
     )
+
+
+def scan_seeds(
+    image,
+    camera_matrix,
+    cell_from_camera,
+    seed_center_m,
+    seed_yaw_rad,
+    length_m,
+    width_m,
+    height_m,
+    *,
+    radius_m=0.0,
+    step_m=0.003,
+    yaw_offsets_deg=(0.0,),
+    max_rms_m=0.0025,
+    **detect_kwargs,
+):
+    """Scan a grid of seeds around a rough pose and keep the best edge fit.
+
+    The translucent grid tray defeats a single seed: the fit only converges
+    within ~2-3 mm, and the YOLO mask centre is biased by 10-15 mm. This is the
+    whole scan in one place so the operator CLIs share it.
+
+    Returns ``(result, rms_m)`` for the fit with the smallest worst-edge RMS,
+    or ``None`` when no seed produces a fit inside ``max_rms_m``.
+    """
+    radius = max(0.0, float(radius_m))
+    step = max(1e-6, float(step_m))
+    offsets = np.arange(-radius, radius + 1e-9, step) if radius > 0.0 else \
+        np.array([0.0])
+    yaws = [float(value) for value in yaw_offsets_deg]
+    best = None
+    best_metric = float('inf')
+    for dx in offsets:
+        for dy in offsets:
+            for extra_yaw in yaws:
+                try:
+                    result = detect_known_rectangle(
+                        image, camera_matrix, cell_from_camera,
+                        (float(seed_center_m[0]) + dx, float(seed_center_m[1]) + dy),
+                        float(seed_yaw_rad) + math.radians(extra_yaw),
+                        length_m, width_m, height_m, **detect_kwargs)
+                except RectangleError:
+                    continue
+                metric = max(edge.max_m for edge in result.edges)
+                if metric < best_metric:
+                    best_metric = metric
+                    best = result
+    if best is None:
+        return None
+    rms_m = max(edge.rms_m for edge in best.edges)
+    if rms_m > float(max_rms_m):
+        return None
+    return best, float(rms_m)

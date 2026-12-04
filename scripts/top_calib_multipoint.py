@@ -60,10 +60,8 @@ from jcheng_perception_core.cell_frame import (  # noqa: E402
     transform_between,
     view_bias_for,
 )
-from jcheng_perception_core.known_rectangle import (  # noqa: E402
-    RectangleError,
-    detect_known_rectangle,
-)
+from jcheng_perception_core.known_rectangle import scan_seeds  # noqa: E402
+
 from jcheng_perception_core.plane_calib import (  # noqa: E402
     PlaneCalibError,
     fit_plane_correction,
@@ -167,35 +165,17 @@ def _detect(gray, camera_matrix, transform, sample, args):
     the best edge fit wins; this is the same robustness trick the operator
     workflow uses on the translucent grid tray.
     """
-    best = None
-    best_metric = float('inf')
-    radius = max(0.0, args.grid_mm) / 1000.0
-    step = max(0.5, args.grid_step_mm) / 1000.0
-    offsets = np.arange(-radius, radius + 1e-9, step) if radius else [0.0]
-    yaws = [float(value) for value in args.yaw_grid_deg.split(',')]
-    seed_yaw = sample['seed_yaw_deg']
-    for dx in offsets:
-        for dy in offsets:
-            for extra_yaw in yaws:
-                try:
-                    result = detect_known_rectangle(
-                        gray, camera_matrix, transform,
-                        (sample['seed_m'][0] + dx, sample['seed_m'][1] + dy),
-                        math.radians(seed_yaw + extra_yaw),
-                        args.length, args.width, args.height,
-                        search_px=args.search_px, samples=args.fit_samples)
-                except RectangleError:
-                    continue
-                metric = max(edge.max_m for edge in result.edges)
-                if metric < best_metric:
-                    best_metric = metric
-                    best = result
-    if best is None:
-        return None
-    rms_mm = max(edge.rms_m for edge in best.edges) * 1e3
-    if rms_mm > args.max_rms_mm:
-        return None
-    return best, rms_mm
+    return scan_seeds(
+        gray, camera_matrix, transform,
+        sample['seed_m'], math.radians(sample['seed_yaw_deg']),
+        args.length, args.width, args.height,
+        radius_m=max(0.0, args.grid_mm) / 1000.0,
+        step_m=max(0.5, args.grid_step_mm) / 1000.0,
+        yaw_offsets_deg=[float(value)
+                         for value in args.yaw_grid_deg.split(',')],
+        max_rms_m=args.max_rms_mm / 1000.0,
+        search_px=args.search_px, samples=args.fit_samples,
+    )
 
 
 def _registered_error(raw_xy, truth_xy, bias):
