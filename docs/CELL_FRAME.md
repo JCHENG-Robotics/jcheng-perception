@@ -130,6 +130,10 @@ python3 scripts/cell_frame.py fit-touch \
   原始值。若 x≈0.21 m 处的 pick 偏差不是 27 mm，说明误差是尺度而不是常量，
   必须用第二个真值点重拟合。详见
   `evidence/calibration_20261204_working_plane/README.md`。
+- **多点复核**：`scripts/top_calib_multipoint.py`（说明见
+  `docs/TOP_CALIB_MULTIPOINT.md`）用 4–6 个已知点位比较 identity /
+  translation / similarity / affine，并给 leave-one-out；结论只有
+  「平移够用」或「需要尺度/旋转」两种，后者要加新配置块而不是手改矩阵。
 
 ### 5.3 `flange_link→tcp_left`（工具偏置，不是 cell 静态边）
 

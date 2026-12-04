@@ -220,6 +220,10 @@ def main(argv=None):
     parser.add_argument('--color', default=None,
                         help='colour PNG of the same frame (preview only)')
     parser.add_argument('--preview', default=None)
+    parser.add_argument(
+        '--no-view-bias', action='store_true',
+        help='emit the raw detector pose without the registered view_bias '
+             '(calibration and evidence reproduction only)')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
 
@@ -280,7 +284,9 @@ def main(argv=None):
         raise SystemExit('no depth target: {}'.format(error))
 
     payload = _summary(result, scale, scale_source, table_check, meta, args)
-    payload = apply_view_bias(load_cell_frame(args.config), args.frame, payload)
+    if not args.no_view_bias:
+        payload = apply_view_bias(
+            load_cell_frame(args.config), args.frame, payload)
     if args.preview:
         _project(args.preview, camera, transform, result.center_m,
                  result.yaw_rad, result.length_m, result.width_m,

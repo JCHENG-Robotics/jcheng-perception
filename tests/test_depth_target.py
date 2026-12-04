@@ -236,6 +236,29 @@ def test_cli_offline_payload(tmp_path):
     assert 'stamp' in payload
 
 
+def test_cli_no_view_bias_flag_emits_the_raw_pose(tmp_path):
+    """--no-view-bias is the calibration/reproduction path: no shift, no key."""
+    raw = render((0.25, 0.10), 10.0, 0.128, 0.086, 0.017)
+    depth_path = tmp_path / 'depth.npy'
+    meta_path = tmp_path / 'meta.json'
+    np.save(depth_path, raw)
+    meta_path.write_text(json.dumps(_meta_payload()), encoding='utf-8')
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / 'scripts' / 'depth_target.py'),
+            '--depth', str(depth_path),
+            '--meta', str(meta_path),
+            '--no-view-bias',
+            '--json',
+        ],
+        cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    assert abs(payload['center_m'][0] - 0.25) < 0.003
+    assert 'view_bias_m' not in payload
+
+
 def test_side_wall_refines_the_yaw():
     raw = render((0.25, 0.10), 10.0, 0.128, 0.086, 0.017)
     result = measure(raw)

@@ -8,6 +8,18 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Multi-point top-camera calibration (2026-12-04): `scripts/top_calib_multipoint.py`
+  fits identity / translation / similarity / affine plane corrections from
+  4–6 known points and reports in-sample **and** leave-one-out residuals, so
+  the single-point `view_bias` can be confirmed or replaced by evidence
+  instead of one guess. It always runs the raw detector (no registered bias),
+  refuses a partial set, and recommends a model with a conservative gate
+  (translation only if worst ≤ 3 mm, |scale-1| ≤ 2 %, |rotation| ≤ 0.5°).
+  `box_target.py` and `depth_target.py` gain `--no-view-bias` for this and for
+  evidence reproduction. New `plane_calib` core module, sample-manifest
+  template `config/top_calib_samples.example.yaml`, procedure
+  `docs/TOP_CALIB_MULTIPOINT.md`. No config value changed: the tool produces
+  the numbers, the operator still pastes them after review.
 - Working-plane corrections in the PiPER X cell registry (2026-12-04): two
   constant terms measured on the real robot are now part of
   `config/cell_piper_x.yaml` instead of being re-added by hand each run.

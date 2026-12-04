@@ -482,6 +482,10 @@ def main(argv=None):
                         default=DEFAULT_SEARCH_MIN_CONTRAST)
     parser.add_argument('--search-min-score', type=float,
                         default=DEFAULT_SEARCH_MIN_SCORE)
+    parser.add_argument(
+        '--no-view-bias', action='store_true',
+        help='emit the raw detector pose without the registered view_bias '
+             '(calibration and evidence reproduction only)')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
 
@@ -576,8 +580,9 @@ def main(argv=None):
     summary = _result_summary(
         measurements, resolution, 'seeded' if args.expected is not None
         else 'search')
-    summary = apply_view_bias(
-        load_cell_frame(args.config), args.frame, summary)
+    if not args.no_view_bias:
+        summary = apply_view_bias(
+            load_cell_frame(args.config), args.frame, summary)
     if args.json:
         print(json.dumps(summary, indent=2, sort_keys=True))
     else:

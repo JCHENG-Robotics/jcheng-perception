@@ -1,0 +1,132 @@
+# Multi-point top-camera calibration (beyond the single-point bias)
+
+`config/cell_piper_x.yaml` currently carries a **single-point** `view_bias`
+of `+27 mm` on cell x (`calib_top_x_bias_20261204`, one sample, x ≈ 0.348 m).
+That is enough to pick at the point it was measured at, but it cannot answer
+whether the error is a constant offset or grows with position. This procedure
+answers that, and produces the numbers to replace or confirm the bias.
+
+## 1. What it decides
+
+| fitted model | meaning | what goes into the config |
+|---|---|---|
+| `translation` | constant offset, valid everywhere | replace `view_bias.offset_m`, keep one sample per working point for `samples:` |
+| `similarity` | the error grows with distance from the camera's ground principal point (scale/rotation) | the registry has **no** block for this yet; a schema + emitter change is required |
+| `inconclusive` | the points disagree with every model | nothing — check the truth points and the seeds |
+
+The rule in `recommend()` is conservative: a translation is called adequate
+only when its worst residual is ≤ 3 mm **and** the similarity fit shows a
+scale within ±2 % and a rotation within ±0.5°.
+
+## 2. Truth sources, best first
+
+1. **`seated_slot`** — the tray seated in the known slot
+   (`(0.19908, 0.00044)` m, wrist-derived). The cell registry already treats
+   that as independent truth.
+2. **`touch_point`** — a contact point measured with a slow touch and read
+   from the bus (not from `/joint_states`).
+3. **`wrist_view`** — a wrist-camera two-view fit of the same tray.
+4. **`ruler`** — last resort; write down what was measured from what datum.
+
+A point is only as good as its truth: two views of the top camera are **not**
+independent, and a target that came from the top camera is circular (this is
+why the 2026-12-04 16:0x place check could not disprove the 27 mm).
+
+## 3. Collect samples
+
+Place the tray (same tray, same side up) at **4–6 positions** that cover the
+working area — at least x ≈ 0.21, 0.28, 0.35 and both signs of y. For each
+position:
+
+1. capture a top frame (`scripts/depth_capture.py --serial CP2C8630023G`);
+2. run the detector once with `--no-view-bias` to get a **raw** pose — that
+   value is both the `seed_m` for this tool and the `raw_m` you should see in
+   the report;
+3. measure the truth (section 2) and record where it came from.
+
+Copy `config/top_calib_samples.example.yaml`, fill one entry per position:
+
+```yaml
+schema: jcheng.perception.top_calib_samples.v1
+frame: camera_color_optical_frame
+samples:
+  - id: slot
+    image: evidence/.../top_slot.png
+    seed_m: [0.199, 0.001]
+    seed_yaw_deg: 1.0
+    truth_m: [0.19908, 0.00044]
+    truth_yaw_deg: 0.97
+    truth_source: seated_slot
+  - id: p350
+    image: evidence/.../top_p350.png
+    seed_m: [0.348, -0.005]
+    seed_yaw_deg: -2.1
+    truth_m: [0.375, -0.005]      # from a touch point, NOT from the top camera
+    truth_source: touch_point
+```
+
+`seed_m` is in the **raw** detector frame. The tool always runs raw and never
+applies the registered bias, so the fitted offset **replaces** the current
+`view_bias` rather than stacking on it.
+
+## 4. Run it
+
+```bash
+python3 scripts/top_calib_multipoint.py \
+    --samples evidence/<run>/samples.yaml \
+    --out evidence/<run>/report.json
+```
+
+Add `--grid-mm 16 --grid-step-mm 3` when the seeds are rough (the translucent
+grid tray needs the dense scan; a single seed only converges within ~2–3 mm).
+`--json` prints the full report instead of the table.
+
+The tool **refuses a partial set**: if one image is missing, unreadable, the
+wrong resolution, or no edge fit passes the gates, it exits 2 and fits
+nothing. A calibration record with a silently dropped point is worse than no
+record.
+
+## 5. Read the report
+
+```
+sample          raw x,y          truth x,y        raw err  registered  edge rms  yaw err
+p0              0.2056,0.1026    0.2100,0.1000    5.10     22.73       0.89      -0.39
+...
+model        scale     rot deg    offset (mm)      rms    max   loo
+identity       1.0000     0.000   (  0.00,  0.00)    5.07    5.50  5.50
+translation    1.0000     0.000   (  4.21, -2.79)    0.52    0.69  1.04
+similarity     0.9974    -0.269   (  4.46, -1.29)    0.03    0.04  n/a
+```
+
+- `registered` is what the **current** config would produce after its
+  `view_bias`; if that column is bad while `raw` is good, the registered
+  correction is wrong for these points.
+- `loo` (leave-one-out) is the honest number: the worst point predicted by a
+  fit that never saw it. In-sample `max` alone can be flattered by a richer
+  model.
+- The affine model needs ≥ 5 points and is reported for diagnosis only; a
+  camera-plane error is projective, and an affine fit mostly overfits.
+
+## 6. Apply the result
+
+- **`translation`** — edit `view_bias.offset_m` in `config/cell_piper_x.yaml`,
+  bump `samples:`, update the date/note and the evidence path. Keep the
+  measured PnP matrix untouched; the bias is an emission-time correction.
+- **`similarity`** — do not hand-edit the matrix. The registry needs a new
+  `view_similarity` block (`scale`, `rotation_deg`, `offset_m`) plus the
+  emitter change in `shift_target`; that is a schema + code change, not a
+  config edit.
+- **`inconclusive`** — find the bad truth point first. One wrong truth point
+  poisons every model.
+
+## 7. Traps
+
+- Moving the bracket, the camera or the arm base invalidates **all** points;
+  re-run the whole set, do not mix old and new.
+- Do not use a top-camera target as truth (circular); do not use
+  `/joint_states` as pose truth (it is a command cache).
+- Truth in `cell` frame means the table plane z = 0, +x forward, +y left.
+  A ruler measurement along the table edge needs the same datum as
+  `calib_cell_to_base_20261130`.
+- `cell_target.py` stays raw on purpose: it is the instrument that shows the
+  bias, so it must not be corrected by it.

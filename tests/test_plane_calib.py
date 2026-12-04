@@ -1,0 +1,126 @@
+"""Plane-correction fitting: model recovery, leave-one-out and the gate rules."""
+
+import numpy as np
+import pytest
+
+from jcheng_perception_core.plane_calib import (
+    PlaneCalibError,
+    fit_plane_correction,
+    recommend,
+)
+
+
+def _rotation(angle_deg):
+    angle = np.radians(angle_deg)
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, -s], [s, c]])
+
+
+def _truth(raw, scale=1.0, rotation_deg=0.0, offset=(0.0, 0.0)):
+    return scale * np.asarray(raw) @ _rotation(rotation_deg).T + np.asarray(
+        offset)
+
+
+def _grid():
+    return np.array([
+        [0.20, -0.10], [0.20, 0.10], [0.28, 0.00],
+        [0.35, -0.08], [0.35, 0.12], [0.26, 0.18],
+    ])
+
+
+def test_identity_is_the_floor_when_the_points_agree():
+    raw = _grid()
+    calibration = fit_plane_correction(raw, raw.copy())
+    assert calibration.fits['identity'].max_mm == pytest.approx(0.0)
+    assert calibration.fits['translation'].max_mm == pytest.approx(0.0)
+    model, reasons = recommend(calibration.fits)
+    assert model == 'translation'
+    assert reasons
+
+
+def test_a_constant_offset_is_recovered_exactly():
+    raw = _grid()
+    truth = _truth(raw, offset=(0.027, 0.004))
+    calibration = fit_plane_correction(raw, truth)
+    translation = calibration.fits['translation']
+    assert translation.offset_m == pytest.approx([0.027, 0.004], abs=1e-9)
+    assert translation.max_mm < 1e-6
+    # a constant offset must not look like a scale or a rotation
+    similarity = calibration.fits['similarity']
+    assert similarity.scale == pytest.approx(1.0, abs=1e-9)
+    assert similarity.rotation_deg == pytest.approx(0.0, abs=1e-6)
+    model, _ = recommend(calibration.fits)
+    assert model == 'translation'
+
+
+def test_a_scale_error_is_not_mistaken_for_an_offset():
+    raw = _grid()
+    centre = np.array([0.2434, 0.0213])   # the measured ground principal point
+    truth = centre + 1.19 * (raw - centre)
+    calibration = fit_plane_correction(raw, truth)
+    similarity = calibration.fits['similarity']
+    assert similarity.scale == pytest.approx(1.19, abs=1e-6)
+    assert similarity.max_mm < 1e-6
+    # the translation model leaves a residual that grows with distance
+    assert calibration.fits['translation'].max_mm > 5.0
+    assert calibration.fits['translation'].rms_mm > 2.0
+    model, reasons = recommend(calibration.fits)
+    assert model == 'similarity'
+    assert any('scale' in reason for reason in reasons)
+    assert any('1.1900' in reason for reason in reasons)
+
+
+def test_a_rotation_is_not_mistaken_for_an_offset():
+    raw = _grid()
+    truth = _truth(raw, rotation_deg=1.5)
+    calibration = fit_plane_correction(raw, truth)
+    assert calibration.fits['similarity'].rotation_deg == pytest.approx(1.5)
+    model, _ = recommend(calibration.fits)
+    assert model == 'similarity'
+
+
+def test_leave_one_out_exposes_a_bad_truth_point():
+    raw = _grid()
+    truth = _truth(raw, offset=(0.027, 0.0))
+    truth[2] += [0.0, 0.03]          # one point is 30 mm off
+    calibration = fit_plane_correction(raw, truth)
+    translation = calibration.fits['translation']
+    assert translation.loo_max_mm is not None
+    assert translation.loo_max_mm > translation.max_mm
+    model, _ = recommend(calibration.fits)
+    assert model == 'inconclusive'
+
+
+def test_too_few_points_skip_the_richer_models():
+    raw = np.array([[0.20, 0.0], [0.30, 0.0]])
+    truth = raw + 0.02
+    calibration = fit_plane_correction(raw, truth)
+    assert 'similarity' in calibration.errors
+    assert 'affine' in calibration.errors
+    assert calibration.fits['translation'].max_mm < 1e-9
+
+
+def test_affine_needs_five_points():
+    raw = _grid()
+    calibration = fit_plane_correction(raw, raw + 0.01)
+    assert 'affine' in calibration.fits
+    assert calibration.fits['affine'].max_mm < 1e-9
+
+
+def test_mismatched_shapes_are_rejected():
+    with pytest.raises(PlaneCalibError, match='same shape'):
+        fit_plane_correction(np.zeros((3, 2)), np.zeros((2, 2)))
+
+
+def test_coincident_points_are_reported_not_fitted():
+    raw = np.zeros((3, 2))
+    calibration = fit_plane_correction(raw, raw + 0.01)
+    assert 'coincident' in calibration.errors['similarity']
+    assert calibration.fits['translation'].max_mm < 1e-9
+
+
+def test_apply_round_trips_the_translation():
+    raw = _grid()
+    truth = _truth(raw, offset=(0.027, 0.0))
+    fit = fit_plane_correction(raw, truth).fits['translation']
+    assert fit.apply(raw) == pytest.approx(truth)

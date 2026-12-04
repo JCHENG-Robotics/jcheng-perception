@@ -1,0 +1,44 @@
+# Multi-point top-camera calibration template (copy, do not edit in place).
+#
+# One sample per tray position. seed_m is in the RAW detector frame (what
+# `box_target.py --no-view-bias` prints); truth_m is an independent cell-frame
+# measurement, and truth_source says which kind. Read docs/TOP_CALIB_MULTIPOINT.md
+# before filling this in: a circular truth (a value that came from the top
+# camera) makes the whole fit meaningless.
+#
+# Run:
+#   python3 scripts/top_calib_multipoint.py --samples <this file> \
+#       --grid-mm 16 --out evidence/<run>/report.json
+schema: jcheng.perception.top_calib_samples.v1
+frame: camera_color_optical_frame
+samples:
+  - id: slot
+    image: evidence/<run>/top_slot.png
+    seed_m: [0.199, 0.001]
+    seed_yaw_deg: 1.0
+    truth_m: [0.19908, 0.00044]
+    truth_yaw_deg: 0.97
+    truth_source: seated_slot
+    note: tray seated in the known slot
+  - id: near_left
+    image: evidence/<run>/top_near_left.png
+    seed_m: [0.210, 0.120]
+    seed_yaw_deg: -4.0
+    truth_m: [0.000, 0.000]
+    truth_yaw_deg: 0.0
+    truth_source: touch_point
+    note: replace truth_m with the measured cell position
+  - id: mid
+    image: evidence/<run>/top_mid.png
+    seed_m: [0.280, -0.060]
+    seed_yaw_deg: 3.0
+    truth_m: [0.000, 0.000]
+    truth_source: wrist_view
+    note: replace truth_m with the measured cell position
+  - id: far
+    image: evidence/<run>/top_far.png
+    seed_m: [0.348, -0.005]
+    seed_yaw_deg: -2.1
+    truth_m: [0.000, 0.000]
+    truth_source: touch_point
+    note: replace truth_m with the measured cell position
