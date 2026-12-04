@@ -64,7 +64,7 @@
 | K27 bottle-brand detector profile | docs/config only | L0 | documented, **not a runtime gate** — YOLO-World (AGPL-3.0) + DINOv2/HSV profile, no weights or reference images, internal-only dataset, ADR 0005 licence boundary | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
-| ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s); separate Humble CI job added 2026-11-28 | `docs/HARDWARE_BRINGUP.md`; CI `ros-build-humble-edge` |
+| ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | historical pass (4 packages, 27.1 s); the Humble CI job was retired 2026-12-02 and the Pi edge is frozen | `docs/HARDWARE_BRINGUP.md` |
 | Synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass | 10 Hz, match 99%+ |
 | Pi 5 ARM64 build | `colcon build` on Pi 5 | L0 | pass (4 packages, 27.1 s) | `docs/HARDWARE_BRINGUP.md` |
 | Pi 5 synthetic end-to-end | `ros2 launch ... synthetic_demo.launch.py` | L3 | pass (6.2/6.3 Hz, 99.4%, 48 ms) | `docs/HARDWARE_BRINGUP.md` |

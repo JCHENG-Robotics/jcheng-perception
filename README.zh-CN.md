@@ -8,8 +8,9 @@
 > 合成、腕部真实相机数据链路、腕部总线实测 TF、单姿态桌面平面核验、外机位跨机
 > 真实 YOLO 检测链路、ADR 0004 外机位对齐深度、split-edge 入站/融合管线、
 > systemd 托管的 split 栈、单次 60 s 双视图 tag run 与离线 ORE 场景 S1 已验证；
-> 多姿态精度、可重复的完整双视图、真实矿石精度与运动集成未验证。主机/GPU 路径
-> 于 2026-11-28 起默认 Jazzy，Pi 边缘仍为 Humble；SAM3 + Qwen advisor 客户端已
+> 多姿态精度、可重复的完整双视图、真实矿石精度与运动集成未验证。受支持的
+> 主机/GPU/CI 路径为 Jazzy（2026-12-02 起），旧 Pi 5 边缘冻结在其 Humble 厂商
+> 容器、不再受 CI 门禁；SAM3 + Qwen advisor 客户端已
 > 通过离线测试与两帧实机 HTTP 烟测，但**尚未部署**到管线。
 > **固定单元（2026-11-30）**：PiPER X 世界系登记表记录了实测单元基准、TCP、
 > 顶视相机外参、腕部内参与腕部手眼；世界系留出集最大误差 8.83 mm，未达到
@@ -188,7 +189,7 @@ python3 scripts/simulate_pipeline.py
 
 ```bash
 cd ros2_ws
-source /opt/ros/jazzy/setup.bash     # 主机默认；Pi edge 仍用 Humble 构建
+source /opt/ros/jazzy/setup.bash     # 2026-12-02 起的受支持构建路径
 colcon build --packages-select \
   jcheng_perception_msgs jcheng_perception_core \
   jcheng_perception_edge jcheng_perception_gpu \
@@ -197,9 +198,8 @@ colcon build --packages-select \
 source install/setup.bash
 ```
 
-Pi edge（厂商 Humble 容器）请 source `/opt/ros/humble/setup.bash`，只构建
-`jcheng_perception_msgs jcheng_perception_core jcheng_perception_edge`；
-GPU 节点仅支持 Jazzy。
+旧 Pi edge（冻结的厂商 Humble 容器）不再受支持：它不受 CI 门禁，也不得作为
+部署目标。新的 edge 部署必须先把容器重建到 Jazzy。
 
 ### 5.3 单机合成端到端演示（无模型、无 GPU）
 
