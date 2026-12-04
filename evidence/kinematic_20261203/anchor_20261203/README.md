@@ -66,3 +66,32 @@ sides are PnP-calibrated and the tray-slot reference used here was itself
 derived from the top camera, so no internal measurement can decide which one
 is right. An external measurement (tape distance from the base front edge to
 the board centre) is required before either chain is corrected.
+
+## Same-point experiment (2026-12-04)
+
+The board was placed **on the tray slot**, whose centre the operator measured
+with a tape at **210 mm forward / 0 mm lateral** from the base front edge. Both
+cameras then solved the same board at the pose
+`[0.0, 83.0, -80.5, 86.9, 1.5, 26.8]` deg (corner centroid = board centre, so no
+corner-convention assumption):
+
+| source | reproj | board centre (cell, front edge) | error |
+|---|---|---|---|
+| tape | — | (0.210, 0.000) | — |
+| top | 0.14 px | (0.247, +0.015) | **+37 mm / +15 mm** |
+| wrist | 0.09 px | (0.185, +0.022) | **-25 mm / +22 mm** |
+
+Both chains are 25-37 mm from a tape measurement at a 0.21 m range, in
+*opposite* directions, and disagree with each other by 62 mm (matching the
+board-delta measured earlier). The y agreement (both ~+18 mm) points at the
+cell y datum rather than at the chains.
+
+Consequences:
+
+* The earlier reading that the wrist chain was "6 cm off" is wrong: at the same
+  point it is 25 mm short while the top is 37 mm long.
+* A rigid datum shift cannot reconcile them (they straddle the truth), and the
+  kinematic package is already 4.3 mm consistent relative to its own board.
+* The `<= 15 mm` two-view gate needs both chains within ~7 mm of absolute
+  truth; today's data put each at ~30 mm. That is a camera-calibration and
+  datum problem, not a servo or fusion problem.
