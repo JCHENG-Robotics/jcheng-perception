@@ -18,8 +18,9 @@ target pose for the arm planner.
 > split-edge ingress/fusion pipeline, the systemd-managed split stack, a single
 > 60 s dual-view tag run and the offline ore-scene S1 pipeline are verified.
 > Multi-pose accuracy, a repeatable full dual-view window, real-ore accuracy and
-> motion integration are not. The host/GPU path builds on Jazzy and the Pi edge
-> stays on Humble (2026-11-28); the SAM3 + Qwen advisor client is offline-tested
+> motion integration are not. The supported build path is Jazzy (2026-12-02);
+> the legacy Pi 5 edge is frozen on its Humble vendor container and is no
+> longer CI-gated. The SAM3 + Qwen advisor client is offline-tested
 > and live-smoke-tested but **not deployed** in the pipeline.
 > **Fixed cell (2026-11-30):** the PiPER X cell-frame registry records a
 > measured cell datum, TCP, top-camera extrinsic and wrist intrinsics and a
@@ -229,7 +230,7 @@ latency, TF interpolation, two-view fusion and `DROP_RECHECK`.
 
 ```bash
 cd ros2_ws
-source /opt/ros/jazzy/setup.bash     # host default; the Pi edge still builds on Humble
+source /opt/ros/jazzy/setup.bash     # supported build path since 2026-12-02
 colcon build --packages-select \
   jcheng_perception_msgs jcheng_perception_core \
   jcheng_perception_edge jcheng_perception_gpu \
@@ -238,9 +239,9 @@ colcon build --packages-select \
 source install/setup.bash
 ```
 
-On the Pi edge (vendor Humble container), source `/opt/ros/humble/setup.bash`
-and build only `jcheng_perception_msgs jcheng_perception_core
-jcheng_perception_edge`; the GPU node is Jazzy-only.
+The legacy Pi edge (frozen vendor Humble container) is unsupported: it is not
+CI-gated and must not be treated as a deployment target. Rebuild the edge
+container on Jazzy before any new edge deployment.
 
 ### 5.3 Single-host synthetic demo (no model, no GPU)
 
