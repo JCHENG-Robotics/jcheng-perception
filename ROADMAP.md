@@ -2,8 +2,8 @@
 
 > Status: **v0.2.0 release candidate** as of 2026-12-03. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
-> dual-view tag run are verified; the host/GPU path defaults to Jazzy and the
-> Pi edge stays on Humble. The fixed PiPER X cell frame, TCP, top-camera
+> dual-view tag run are verified; the supported host/GPU/CI path is Jazzy and
+> the legacy Pi 5 edge is frozen on its Humble vendor container. The fixed PiPER X cell frame, TCP, top-camera
 > extrinsic and wrist hand-eye are recorded but only **Partially verified**,
 > and the planar cell-target solver passes its move check. The top Gemini 335L
 > depth target (2026-12-01) is verified offline and live at 2 Hz, with board
@@ -48,7 +48,7 @@
 | Dual-view repeatability | In progress | Run 10 wrist depth reader wedged at 7.5 s; full 60 s window not repeatable |
 | D435i depth-missing recovery | Documented (2026-11-25) | `docs/FAILURE_MODES.md` §4.1 |
 | Systemd split stack (2 ingress + fusion + TF units) | Complete (installed 2026-11-25; static deploy tests 2026-11-30) | `deploy/systemd/`; `tests/test_systemd_deploy.py` (22 tests) |
-| Jazzy host/GPU default, Humble Pi edge | Complete (2026-11-28) | CI `ros-build-jazzy`, `ros-build-humble-edge`; `deploy/Dockerfile.gpu` |
+| Jazzy-only build (host/GPU/CI) | Complete (2026-12-02) | CI `ros-build-jazzy`; `deploy/Dockerfile.gpu`; Humble edge job retired |
 | SAM3 + Qwen advisor client | Complete offline + two-frame HTTP smoke (2026-11-26); **not deployed** | `docs/ADVISOR.md`; capacity ~0.52 req/s, p50 4.44 s |
 | `jcheng-interfaces` v0.2.0 runtime adoption | Explicit waiver (2026-11-27) | No `jcheng_interfaces` imports; provisional message package |
 | Multi-pose and moving-target accuracy | Not started | — |

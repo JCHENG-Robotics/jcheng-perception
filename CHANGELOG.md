@@ -8,6 +8,11 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Jazzy-only baseline (2026-12-02): the `ros-build-humble-edge` CI job is
+  retired and the supported build path is Jazzy. The Pi 5 Humble vendor
+  container is frozen and no longer CI-gated; it must be rebuilt on Jazzy
+  before any new edge deployment. No package code changed.
+
 - K27 bottle-brand detector documented (2026-12-03): `docs/K27_BOTTLE_BRAND.md`
   records the two-stage YOLO-World + DINOv2/HSV reference profile, its
   parameters (imgsz 1280, conf/iou 0.2/0.5, wrist event window, brand/negative

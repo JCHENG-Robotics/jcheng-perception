@@ -80,41 +80,10 @@ jobs:
           source install/setup.bash
           python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q
 
-  # Robot-bound: the Pi 5 edge runs inside the vendor ROS 2 Humble container.
-  # Build only the packages deployed there; the GPU node is Jazzy-only.
-  ros-build-humble-edge:
-    name: ros build (humble, Pi edge)
-    runs-on: ubuntu-latest
-    container:
-      # ros:humble-ros-base, multi-arch index digest (Docker Hub)
-      image: ros:humble-ros-base@sha256:dfc94c85d8e01f230951b2a85ca5576e08473081c3da5fbbe8f3ab844703b9ba
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
-            if [ -f "$f" ]; then
-              sed -i 's|http://archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' "$f"
-            fi
-          done
-          apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=20 update
-          apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=20 install -y --no-install-recommends \
-            python3-colcon-common-extensions \
-            python3-numpy python3-yaml python3-opencv \
-            ros-humble-cv-bridge ros-humble-tf2-ros
-      - name: Build packages
-        shell: bash
-        run: |
-          source /opt/ros/humble/setup.bash
-          colcon build --packages-select \
-            jcheng_perception_msgs \
-            jcheng_perception_core \
-            jcheng_perception_edge
-
   m1-gate:
     name: m1-gate
     runs-on: ubuntu-latest
-    needs: [core-tests, simulation, ros-build-jazzy, ros-build-humble-edge]
+    needs: [core-tests, simulation, ros-build-jazzy]
     steps:
       - uses: actions/checkout@v4
       - name: Documentation set
@@ -123,4 +92,4 @@ jobs:
             test -f "$f" || { echo "missing $f"; exit 1; }
           done
       - name: Gate
-        run: echo "docs, core tests, simulation, Jazzy host build and Humble edge build passed"
+        run: echo "docs, core tests, simulation and Jazzy build passed"
