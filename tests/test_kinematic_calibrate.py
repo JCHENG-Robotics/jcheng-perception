@@ -118,3 +118,39 @@ def test_board_fixed_removes_the_translation_gauge():
     assert np.allclose(np.asarray(result['T_base_board']).reshape(4, 4),
                        board, atol=1e-9)
     assert result['after']['position_mm'] <= 1e-3
+
+
+def test_two_board_groups_keep_each_placement_free():
+    """A second placement is its own board; fixing one must not bend the other."""
+    import numpy as np
+
+    links = NOMINAL
+    handeye = np.eye(4)
+    handeye[:3, 3] = [0.01, -0.05, 0.03]
+    board_a = np.eye(4)
+    board_a[:3, 3] = [0.30, 0.02, 0.017]
+    board_a[:3, :3] = kc._rotation([0.0, 0.0, math.radians(3.0)])
+    board_b = np.eye(4)
+    board_b[:3, 3] = [0.36, -0.06, 0.002]
+    board_b[:3, :3] = kc._rotation([0.0, 0.0, math.radians(87.0)])
+    joints = ([0, 80, -100, 89, 3, 2], [10, 82, -95, 85, 5, -10],
+              [0, 78, -102, 60, 2, 20], [-12, 81, -98, 70, 4, 8],
+              [6, 83, -101, 65, 1, -6])
+    poses = []
+    for group, board in ((0, board_a), (1, board_b)):
+        for values in joints:
+            flange = kc.fk(np.radians(np.asarray(values, dtype=np.float64)),
+                           links, np.zeros(6), np.zeros(5))
+            cam_board = np.linalg.inv(flange @ handeye) @ board
+            poses.append({'joints_deg': values,
+                          'T_cam_board': cam_board.reshape(-1).tolist(),
+                          'board_group': group})
+    result, _ = kc.fit(poses, links, handeye,
+                       boards_fixed={1: board_b})
+    assert result['board_groups'] == [0, 1]
+    assert result['fixed_groups'] == [1]
+    assert np.allclose(np.asarray(result['boards']['1']).reshape(4, 4),
+                       board_b, atol=1e-9)
+    assert np.allclose(np.asarray(result['boards']['0']).reshape(4, 4),
+                       board_a, atol=1e-6)
+    assert result['after']['position_mm'] <= 1e-2
