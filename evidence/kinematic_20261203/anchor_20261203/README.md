@@ -95,3 +95,31 @@ Consequences:
 * The `<= 15 mm` two-view gate needs both chains within ~7 mm of absolute
   truth; today's data put each at ~30 mm. That is a camera-calibration and
   datum problem, not a servo or fusion problem.
+
+## Tray-at-slot check (2026-12-04): the depth gauge
+
+The tray was seated in its slot and the board removed, at the pose
+`[0.0, 82.9, -80.5, 86.9, 1.5, 26.8]` deg. The top camera had already been
+validated against a tape measurement at this exact slot (210.4 mm vs 210 mm),
+so it serves as the reference here.
+
+| source | tray centre (cell) | difference from the top |
+|---|---|---|
+| top (reference) | (0.2117, +0.0193) | — |
+| wrist | (0.1393, +0.0286) | **-72 mm / +9 mm** |
+
+At the *same physical point* the wrist's **board** PnP read 0.185 (-25 mm) in
+the earlier session while its **tray** reading is 0.139 (-72 mm). The board
+path takes its distance from the PnP metric (17 mm squares) and only uses the
+chain for the flange transform; the tray path projects the pixel ray through
+`cell_from_camera`, so the difference isolates a **~47 mm depth error of the
+wrist chain along the viewing ray** - exactly the gauge freedom a free board
+pose absorbs and the reason the 16-pose fit could never see it.
+
+The wrist depth plane engaged on only 1 of 67 frames at this pose (the tray is
+translucent and the grid recesses scatter the samples), so the depth gate is
+also still marginal on this object.
+
+Next: pair the tray measurement with the top reference over 3-4 poses (j4
+sweep). A constant depth offset is a hand-eye translation correction; a
+pose-dependent one is FK.
