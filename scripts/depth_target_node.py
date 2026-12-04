@@ -42,7 +42,9 @@ import yaml  # noqa: E402
 
 from jcheng_perception_core.cell_frame import (  # noqa: E402
     load_cell_frame,
+    shift_target,
     transform_between,
+    view_bias_for,
 )
 from jcheng_perception_core.depth_target import (  # noqa: E402
     DepthCamera,
@@ -188,7 +190,7 @@ class DepthTargetSource:
     """ROS-free measurement from a raw uint16 aligned depth frame."""
 
     def __init__(self, camera, cell_from_camera, *, scale,
-                 scale_source, roi, options, downsample=1):
+                 scale_source, roi, options, downsample=1, view_bias=None):
         self.downsample = max(1, int(downsample))
         self.native_camera = camera
         self.camera = _downsample_camera(camera, self.downsample)
@@ -198,6 +200,7 @@ class DepthTargetSource:
         self.scale_source = scale_source
         self.roi = roi
         self.options = dict(options)
+        self.view_bias = view_bias
 
     def measure(self, depth_raw):
         depth_m = np.asarray(depth_raw, dtype=np.float64) / 1000.0
@@ -344,6 +347,8 @@ class DepthTargetNode(Node):
             result, scale=self.source.scale,
             scale_source=self.source.scale_source,
             source=source_info, stamp=stamp, processed_at=processed_at)
+        if self.source.view_bias is not None:
+            payload = shift_target(payload, self.source.view_bias)
         message = String()
         message.data = json.dumps(payload, sort_keys=True)
         self.publisher.publish(message)
@@ -352,7 +357,7 @@ class DepthTargetNode(Node):
             'published #{} center=({:.4f},{:.4f},{:.4f}) yaw={:.2f} '
             'source={} dims={:.1f}x{:.1f} capture={} processing={:.0f} ms'
             .format(
-                self.published, *result.center_m, result.yaw_deg,
+                self.published, *payload['center_m'], result.yaw_deg,
                 result.yaw_source, result.length_m * 1e3,
                 result.width_m * 1e3, stamp, processing_ms))
         if self.max_frames and self.published >= self.max_frames:
@@ -414,13 +419,15 @@ def main(argv=None):
     if scale is None:
         scale = float((depth_config.get('camera') or {}).get(
             'depth_scale', 1.0))
-    cell_from_camera = transform_between(
-        load_cell_frame(args.cell), 'cell', args.frame)
+    cell = load_cell_frame(args.cell)
+    cell_from_camera = transform_between(cell, 'cell', args.frame)
+    view_bias = view_bias_for(cell, args.frame)
     pipeline, camera, source_info = _open_camera(args.serial)
     source = DepthTargetSource(
         camera, cell_from_camera, scale=scale,
         scale_source='depth-config' if args.scale is None else 'argument',
-        roi=roi, options=options, downsample=args.downsample)
+        roi=roi, options=options, downsample=args.downsample,
+        view_bias=view_bias)
     source_info['downsample'] = int(args.downsample)
     source_info['native_resolution'] = [camera.width, camera.height]
 

@@ -46,6 +46,7 @@ import yaml  # noqa: E402
 
 from jcheng_perception_core.cell_frame import (  # noqa: E402
     CellFrameError,
+    apply_view_bias,
     load_cell_frame,
     transform_between,
 )
@@ -279,6 +280,7 @@ def main(argv=None):
         raise SystemExit('no depth target: {}'.format(error))
 
     payload = _summary(result, scale, scale_source, table_check, meta, args)
+    payload = apply_view_bias(load_cell_frame(args.config), args.frame, payload)
     if args.preview:
         _project(args.preview, camera, transform, result.center_m,
                  result.yaw_rad, result.length_m, result.width_m,

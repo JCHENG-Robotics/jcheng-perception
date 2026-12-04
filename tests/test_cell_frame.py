@@ -344,3 +344,52 @@ def test_missing_evidence_includes_tools(tmp_path):
         tools=[_tool(evidence='evidence/does_not_exist/README.md')]))
     missing = missing_evidence(cell, str(tmp_path))
     assert any('tool tcp_left' in item for item in missing)
+
+
+_JAW = {
+    'closing_axis': 'tool +x',
+    'command_to_mm': 1000.0,
+    'gap_samples_mm': [
+        {'command': 0.075, 'feedback_mm': 74.7},
+        {'command': 0.0995, 'feedback_mm': 99.2},
+    ],
+    'tilt_deg': None,
+}
+
+
+def test_jaw_mapping_is_parsed_and_optional():
+    """A tool may carry the jaw opening mapping; it is not a transform."""
+    without = parse_cell_frame(_document(
+        [_edge('cell', 'base_link', np.eye(4))], tools=[_tool()]))
+    assert without.tools[0].jaw is None
+
+    cell = parse_cell_frame(_document(
+        [_edge('cell', 'base_link', np.eye(4))], tools=[_tool(jaw=_JAW)]))
+    jaw = cell.tools[0].jaw
+    assert jaw.closing_axis == 'tool +x'
+    assert jaw.gap_mm(0.0995) == pytest.approx(99.5)
+    assert jaw.gap_samples_mm == ((0.075, 74.7), (0.0995, 99.2))
+    assert jaw.tilt_deg is None
+
+
+def test_jaw_mapping_rejects_a_sample_off_the_model():
+    """A sample that disagrees with the command factor fails closed."""
+    bad = dict(_JAW, gap_samples_mm=[
+        {'command': 0.0995, 'feedback_mm': 126.53}])
+    with pytest.raises(CellFrameError, match='models 99.5 mm, measured 126.5'):
+        parse_cell_frame(_document(
+            [_edge('cell', 'base_link', np.eye(4))], tools=[_tool(jaw=bad)]))
+
+
+def test_jaw_mapping_rejects_a_non_positive_factor():
+    bad = dict(_JAW, command_to_mm=0.0, gap_samples_mm=[])
+    with pytest.raises(CellFrameError, match='must be positive'):
+        parse_cell_frame(_document(
+            [_edge('cell', 'base_link', np.eye(4))], tools=[_tool(jaw=bad)]))
+
+
+def test_jaw_mapping_requires_the_closing_axis():
+    bad = {key: value for key, value in _JAW.items() if key != 'closing_axis'}
+    with pytest.raises(CellFrameError, match='jaw.closing_axis'):
+        parse_cell_frame(_document(
+            [_edge('cell', 'base_link', np.eye(4))], tools=[_tool(jaw=bad)]))

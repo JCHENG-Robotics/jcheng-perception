@@ -54,6 +54,7 @@ if CORE not in sys.path:
 
 from jcheng_perception_core.cell_frame import (  # noqa: E402
     CellFrameError,
+    apply_view_bias,
     load_cell_frame,
     transform_between,
 )
@@ -575,6 +576,8 @@ def main(argv=None):
     summary = _result_summary(
         measurements, resolution, 'seeded' if args.expected is not None
         else 'search')
+    summary = apply_view_bias(
+        load_cell_frame(args.config), args.frame, summary)
     if args.json:
         print(json.dumps(summary, indent=2, sort_keys=True))
     else:

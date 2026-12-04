@@ -41,7 +41,7 @@
 | `config/frames.yaml` | 运行时外机位静态回退 `T_base_front` | 否；回退值不是单元标定记录 |
 | `config/wrist_tf.yaml` | 腕部总线实测 TF + 手眼 | 否；眼在手随姿态变化 |
 | `config/cell_piper_x.example.yaml` | `cell` 链模板 | — |
-| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm）、`tools.wrist_camera_left`（TSAI 手眼，25.5°） | — |
+| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm）、`tools.wrist_camera_left`（TSAI 手眼，25.5°）；**2026-12-04 工作平面修正**：顶置相机 cell x `b=+27 mm`、TCP 爪内前向偏置 `f=+7 mm`、夹爪开口映射（`evidence/calibration_20261204_working_plane/README.md`） | — |
 | `jcheng-scenarios` environment profile | 声明式 `frames`/`stations`/`zones` | 否；声明不覆盖实测 TF |
 | `jcheng-devices` `assets/calibration/` | 设备标定资产（计划布局） | 否；资产策略落地后可迁移 |
 
@@ -51,8 +51,9 @@
 ## 4. 标定顺序
 
 1. **夹爪/TCP 几何**：指尖位置、行程、开合方向。2026-11-30 已用卡尺量
-   **完整法兰→指尖 150 mm**（53.53 mm 只是手指长度；居中；开口
-   25.4–126.53 mm），见 `tools.tcp_left`。
+   **完整法兰→指尖 150 mm**（53.53 mm 只是手指长度；开口
+   25.4–126.53 mm），2026-12-04 又补了真机的爪内前向偏置 `f=+7 mm` 与
+   开口映射，见 `tools.tcp_left` 和 5.3。
 2. **两相机内参**：`top` 与腕部相机；不需要机械臂运动。
 3. **`cell→base_link`**：前边缘基准。2026-11-30 用前边缘到 base_link
    56 mm + 10.58 mm 垫片，并由 4 个手导触点验证（拟合 RMS 4.7 mm、
@@ -121,6 +122,14 @@ python3 scripts/cell_frame.py fit-touch \
 - 留出至少 2 张图/2 个点做验证，报告重投影残差与留出点误差。
 - 方法字段：`pnp_tag`；若同时用机械臂持板解 AX=XB，用
   `robot_world_hand_eye`。
+- **工作平面修正（2026-12-04）**：顶置相机边上登记了一个 `view_bias`
+  （`offset_m: [0.027, 0, 0]`，1 个样本，`Partially verified`），在**发出
+  target 时**加到反投影的 cell 坐标上，而不是改相机位姿。PnP 矩阵仍是实测
+  值，检测器输出与历史证据可复现；`box_target.py` / `depth_target.py` /
+  `depth_target_node.py` 应用它，`cell_target.py`（标定板复核）故意保持
+  原始值。若 x≈0.21 m 处的 pick 偏差不是 27 mm，说明误差是尺度而不是常量，
+  必须用第二个真值点重拟合。详见
+  `evidence/calibration_20261204_working_plane/README.md`。
 
 ### 5.3 `flange_link→tcp_left`（工具偏置，不是 cell 静态边）
 
@@ -134,6 +143,15 @@ python3 scripts/cell_frame.py fit-touch \
 - 本单元的物理夹爪不是 URDF `piper_x_with_gripper` 那款；TCP 以实测为准，
   不用 URDF 夹爪几何推导。2026-11-30 实测完整法兰→指尖 **150 mm**；
   53.53 mm 是手指长度，不是 TCP。
+- **“部署”与“实测”分开记**：登记矩阵里的 `y=-7 mm` 是 2026-12-04 的真机
+  工作平面偏置（托盘中心在指尖中点前 7 mm，抓取姿态下 = 法兰 −y），
+  不是卡尺量出来的物体尺寸。理由、符号与限制见
+  `evidence/calibration_20261204_working_plane/README.md`；`T_flange_tcp`
+  的旋转仍为单位阵（**倾角未测**）。
+- 开口映射不是变换：`jaw.command_to_mm=1000`（命令值单位是 m，0x2A8 反馈
+  是 mm）与三个实测点放在 `tools.tcp_left.jaw`；加载器会拒绝与模型差
+  > 1 mm 的样本。2026-11-30 卡尺的 25.4–126.53 mm 是机械几何，命令可达
+  上限是 profile 的 0.0995 m ≈ 99.2 mm，别把两者混用。
 
 ### 5.4 `flange_link→腕部相机`（手眼，工具偏置）
 

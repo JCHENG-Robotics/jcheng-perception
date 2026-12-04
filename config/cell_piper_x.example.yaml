@@ -94,4 +94,13 @@ tools: []
 #       - [0.0, 1.0, 0.0, 0.0]
 #       - [0.0, 0.0, 1.0, 0.150]
 #       - [0.0, 0.0, 0.0, 1.0]
-#     note: physical gripper is not the URDF piper_x_with_gripper; 150 mm full flange-to-tip
+#     jaw:                        # optional opening mapping (not a transform)
+#       closing_axis: tool +x
+#       command_to_mm: 1000.0     # GRIPPER command is metres, feedback is mm
+#       gap_samples_mm:
+#         - {command: 0.0995, feedback_mm: 99.2}
+#       tilt_deg: null            # null = not measured
+#     note: physical gripper is not the URDF piper_x_with_gripper; 150 mm full flange-to-tip.
+#       A working-plane correction measured on the robot is folded into matrix, and
+#       is recorded in the edge/tool note with its own date and evidence; keep the
+#       measured matrix in the evidence JSON so the two can be re-derived.

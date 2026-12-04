@@ -8,6 +8,24 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Working-plane corrections in the PiPER X cell registry (2026-12-04): two
+  constant terms measured on the real robot are now part of
+  `config/cell_piper_x.yaml` instead of being re-added by hand each run.
+  The top-camera edge gains a `view_bias` of `+27 mm` on cell x (a top
+  detection under-reported cell x by 27 mm; one real pick plus a 26.93 mm
+  place residual closed the loop). It is applied to the emitted target by
+  `box_target.py`, `depth_target.py` and `depth_target_node.py`, not to the
+  measured camera pose, so the detector output and the committed evidence
+  stay reproducible; `cell_target.py` stays raw on purpose. `tools.tcp_left`
+  gains `f = +7 mm` along cell +x as translation y (flange -y at the grasp
+  orientation), so the tool point is the in-jaw tray centre. A new optional
+  `tools[].jaw` block records the opening mapping (`command_to_mm: 1000`,
+  three measured points; the loader rejects a sample more than 1 mm off the
+  model) and `tilt_deg: null`.
+  Limitation, recorded in `evidence/calibration_20261204_working_plane/`:
+  `b` is verified at one working point only (x ~ 0.35 m) and stays
+  `Partially verified`; `f` is Unverified and tilt is unmeasured; cell y is
+  not corrected.
 - slot target long-side correction (2026-12-04): the two long pocket
   walls are exactly 86 mm apart (the tray and the fixture are the same
   128 x 86 mm, differing only in depth), but the 2026-12-01 free fit

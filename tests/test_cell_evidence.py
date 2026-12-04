@@ -22,12 +22,22 @@ import pytest
 
 from helpers import REPO_ROOT
 from jcheng_perception_core.cell_fit import fit_cell_transform, load_touch_points
-from jcheng_perception_core.cell_frame import load_cell_frame, transform_between
+from jcheng_perception_core.cell_frame import (
+    apply_view_bias,
+    load_cell_frame,
+    transform_between,
+)
 
 CONFIG = REPO_ROOT / 'config' / 'cell_piper_x.yaml'
 EVIDENCE = REPO_ROOT / 'evidence' / 'calibration_20261130_cell_frame'
 KINEMATIC_EVIDENCE = REPO_ROOT / 'evidence' / 'kinematic_20261203'
 TOOL_OFFSET_M = 0.150
+# 2026-12-04 working-plane corrections folded into the registry
+# (evidence/calibration_20261204_working_plane/README.md): the top camera
+# under-reports cell x by 27 mm, and the in-jaw tray centre sits 7 mm ahead of
+# the fingertip midpoint (cell +x = flange -y at the grasp orientation).
+WORKING_PLANE_X_BIAS_M = 0.027
+GRASP_FORWARD_OFFSET_M = 0.007
 
 # piper_x_description.urdf, base_link -> link6 (flange). All joint signs
 # positive; verified against the four touch points to <= 0.3 mm.
@@ -188,11 +198,17 @@ def test_board_centre_matches_the_recorded_grid_geometry():
 
 
 def test_top_extrinsic_matches_the_evidence():
-    """The registered top extrinsic is the measured matrix, not a stale edit."""
+    """The registered top extrinsic is the measured matrix, not a stale edit.
+
+    The 2026-12-04 working-plane correction is a separate ``view_bias`` on
+    the same edge (see ``test_top_view_bias_is_registered``), so the stored
+    matrix must stay byte-for-byte the PnP measurement.
+    """
     cell = _registry()
     evidence = _evidence('top_extrinsic_result.json')
+    measured = np.array(evidence['T_cell_cam'])
     matrix = _edge(cell, 'camera_color_optical_frame').matrix
-    assert np.abs(matrix - np.array(evidence['T_cell_cam'])).max() <= 1e-9
+    assert np.abs(matrix - measured).max() <= 1e-9
     rotation = matrix[:3, :3]
     assert np.allclose(rotation @ rotation.T, np.eye(3), atol=1e-6)
     assert np.linalg.det(rotation) == pytest.approx(1.0, abs=1e-9)
@@ -205,12 +221,74 @@ def test_top_extrinsic_matches_the_evidence():
     assert abs(residual.held_out_max_mm - worst_fold) <= 0.01
 
 
+def test_top_view_bias_is_registered():
+    """The top camera carries the 2026-12-04 working-plane x bias."""
+    cell = _registry()
+    bias = _edge(cell, 'camera_color_optical_frame').view_bias
+    assert bias is not None
+    assert bias.offset_m.tolist() == [WORKING_PLANE_X_BIAS_M, 0.0, 0.0]
+    assert bias.samples == 1
+    assert bias.verification == 'Partially verified'
+    assert bias.calibration_id == 'calib_top_x_bias_20261204'
+    assert 'calibration_20261204_working_plane' in bias.evidence
+
+
+def test_view_bias_shifts_an_emitted_target():
+    """Both the centre and the transform translation move; yaw is untouched."""
+    cell = _registry()
+    transform = np.eye(4)
+    transform[:3, :3] = np.array([
+        [0.0, -1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0]])
+    transform[:3, 3] = [0.2, 0.1, 0.017]
+    document = {'center_m': [0.2, 0.1], 'transform': transform.tolist(),
+                'yaw_deg': 3.0}
+    shifted = apply_view_bias(
+        cell, 'camera_color_optical_frame', document)
+    assert shifted['center_m'] == pytest.approx(
+        [0.2 + WORKING_PLANE_X_BIAS_M, 0.1])
+    moved = np.array(shifted['transform'])
+    assert moved[:3, 3] == pytest.approx(
+        [0.2 + WORKING_PLANE_X_BIAS_M, 0.1, 0.017])
+    assert np.abs(moved[:3, :3] - transform[:3, :3]).max() == 0.0
+    assert shifted['yaw_deg'] == 3.0
+    assert shifted['view_bias_m'] == pytest.approx(
+        [WORKING_PLANE_X_BIAS_M, 0.0, 0.0])
+    # the input document is not mutated
+    assert document['center_m'] == [0.2, 0.1]
+
+
+def test_view_bias_is_a_no_op_for_an_unbiased_frame():
+    cell = _registry()
+    document = {'center_m': [0.1, 0.2], 'transform': np.eye(4).tolist()}
+    assert apply_view_bias(cell, 'wrist_camera_color_optical_frame', document) \
+        is document
+
+
 def test_tcp_and_wrist_tools_match_the_evidence():
-    """The TCP is the measured 150 mm offset; the wrist is the 2026-12-03 package."""
+    """The TCP keeps the measured 150 mm and adds the 7 mm grasp offset.
+
+    The flange-to-tip offset stays 150 mm (2026-11-30 caliper). The 2026-12-04
+    place measurement adds ``f = +0.007 m`` along cell +x, which is flange -y
+    at the grasp orientation in ``grasp_mve.py``. Tilt is not measured, so the
+    rotation stays identity, and the jaw mapping carries the measured points.
+    """
     cell = _registry()
     tools = {tool.name: tool for tool in cell.tools}
     tcp = tools['tcp_left'].matrix
-    assert np.abs(tcp - _hom(np.eye(3), [0.0, 0.0, TOOL_OFFSET_M])).max() == 0.0
+    expected = _hom(np.eye(3), [0.0, 0.0, TOOL_OFFSET_M])
+    expected[1, 3] = -GRASP_FORWARD_OFFSET_M
+    assert np.abs(tcp - expected).max() == 0.0
+    assert np.abs(tcp[:3, :3] - np.eye(3)).max() == 0.0
+
+    jaw = tools['tcp_left'].jaw
+    assert jaw is not None
+    assert jaw.command_to_mm == pytest.approx(1000.0)
+    assert jaw.gap_mm(0.0995) == pytest.approx(99.5, abs=0.01)
+    assert [command for command, _ in jaw.gap_samples_mm] == [
+        0.0626, 0.075, 0.0995]
+    assert jaw.tilt_deg is None
 
     kinematic = json.loads(
         (KINEMATIC_EVIDENCE / 'j4ext_20261203'

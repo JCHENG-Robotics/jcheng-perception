@@ -49,6 +49,11 @@ WIDTH_M = 0.086
 HEIGHT_M = 0.017
 EXPECTED_CENTER = np.array([0.2094, 0.1288, HEIGHT_M])
 EXPECTED_YAW_DEG = 1.48
+# config/cell_piper_x.yaml registers a top-camera working-plane bias on cell x
+# (calib_top_x_bias_20261204, evidence/calibration_20261204_working_plane/).
+# The detector and the committed evidence stay raw; the CLI emits the
+# corrected target, so the CLI assertions add it.
+TOP_X_BIAS_M = 0.027
 
 CAMERA_MATRIX = np.array(
     json.loads((CALIBRATION / 'top_intrinsics_result.json').read_text())['K'])
@@ -211,18 +216,26 @@ def test_cli_emits_a_cell_target_compatible_json():
     assert payload['frame_id'] == 'known_rectangle'
     assert payload['samples'] == 1
     assert payload['center_m'][:2] == pytest.approx(
-        EXPECTED_CENTER[:2], abs=0.003)
+        EXPECTED_CENTER[:2] + [TOP_X_BIAS_M, 0.0], abs=0.003)
     assert payload['yaw_deg'] == pytest.approx(EXPECTED_YAW_DEG, abs=1.0)
     transform = np.array(payload['transform'])
     assert transform.shape == (4, 4)
     assert transform[3] == pytest.approx([0.0, 0.0, 0.0, 1.0])
     assert transform[:3, 3] == pytest.approx(payload['center_m'])
+    assert payload['view_bias_m'] == pytest.approx([TOP_X_BIAS_M, 0.0, 0.0])
     rotation = transform[:3, :3]
     assert np.linalg.det(rotation) == pytest.approx(1.0)
     assert rotation.T @ rotation == pytest.approx(np.eye(3), abs=1e-9)
 
 
 def test_committed_evidence_matches_the_detector():
+    """The raw detector still reproduces the 2026-12-01 committed evidence.
+
+    The CLI emits the corrected target, so the registered bias is subtracted
+    before the comparison. The seed stays in the raw detector frame: the
+    bias is applied to the emitted document, not to the detection geometry,
+    and the single-seed fit only converges within ~2-3 mm of the raw pose.
+    """
     evidence = REPO_ROOT / 'evidence' / 'box_detector_20261201' / 'results.json'
     if not evidence.exists():
         pytest.skip('detector evidence bundle not present')
@@ -242,7 +255,9 @@ def test_committed_evidence_matches_the_detector():
     assert completed.returncode == 0, completed.stderr
     fresh = json.loads(completed.stdout)
     assert np.linalg.norm(
-        np.array(fresh['center_m'][:2]) - np.array(payload['center_m'][:2])
+        np.array(fresh['center_m'][:2])
+        - np.array(payload['center_m'][:2])
+        - np.array([TOP_X_BIAS_M, 0.0])
     ) <= 0.001
     assert abs(fresh['yaw_deg'] - payload['yaw_deg']) <= 0.2
 
@@ -343,7 +358,7 @@ def test_search_cli_without_a_seed():
     assert payload['mode'] == 'search'
     assert payload['search_score'] is not None
     assert payload['center_m'][:2] == pytest.approx(
-        EXPECTED_CENTER[:2], abs=0.005)
+        EXPECTED_CENTER[:2] + [TOP_X_BIAS_M, 0.0], abs=0.005)
     assert payload['yaw_deg'] == pytest.approx(EXPECTED_YAW_DEG, abs=3.0)
 
 

@@ -76,6 +76,32 @@ class Residual:
 
 
 @dataclasses.dataclass(frozen=True)
+class ViewBias:
+    """Empirical correction of one view's *emitted* cell position.
+
+    This is not part of the camera pose. The measured extrinsic stays as
+    measured, and ``offset_m`` is added to the raw back-projected cell
+    position when a target document is emitted - the same convention as
+    ``config/view_bias.yaml``. It carries its own date, sample count and
+    evidence so a provisional correction cannot pass as a calibration.
+    """
+
+    offset_m: np.ndarray
+    sigma_m: np.ndarray
+    calibration_id: str
+    date: str
+    evidence: str
+    verification: str
+    samples: int = 0
+    note: str = ''
+
+    @property
+    def label(self):
+        """Human-readable name for error messages."""
+        return 'calibration {}'.format(self.calibration_id)
+
+
+@dataclasses.dataclass(frozen=True)
 class FrameEdge:
     """One measured parent-child transform."""
 
@@ -89,11 +115,34 @@ class FrameEdge:
     verification: str
     residual: Optional[Residual] = None
     note: str = ''
+    view_bias: Optional[ViewBias] = None
 
     @property
     def label(self):
         """Human-readable edge name for error messages."""
         return '{} -> {}'.format(self.parent, self.child)
+
+
+@dataclasses.dataclass(frozen=True)
+class Jaw:
+    """Measured parallel-jaw opening mapping of a tool.
+
+    The opening is not a transform: it is the relation between the command
+    value and the physical gap. The command path names the value
+    ``position_rad`` but the deployed profile carries metres, and the 0x2A8
+    feedback is millimetres, so the mapping is ``gap_mm = command_to_mm *
+    command``. ``gap_samples_mm`` keeps the measured ``(command, feedback)``
+    points that the factor is checked against.
+    """
+
+    closing_axis: str
+    command_to_mm: float
+    gap_samples_mm: tuple = ()
+    tilt_deg: Optional[float] = None
+
+    def gap_mm(self, command):
+        """Return the modelled jaw gap in millimetres for a command value."""
+        return self.command_to_mm * float(command)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -117,6 +166,7 @@ class Tool:
     verification: str
     residual: Optional[Residual] = None
     note: str = ''
+    jaw: Optional[Jaw] = None
 
 
 @dataclasses.dataclass
@@ -257,6 +307,111 @@ def _parse_residual(value, edge_label):
     )
 
 
+_JAW_GAP_TOLERANCE_MM = 1.0
+
+
+def _parse_vector3(value, name):
+    """Return a finite 3-vector or raise."""
+    try:
+        vector = np.asarray(value, dtype=np.float64).reshape(-1)
+    except (TypeError, ValueError) as error:
+        raise CellFrameError('{} must be numeric'.format(name)) from error
+    if vector.size != 3:
+        raise CellFrameError(
+            '{} must have 3 components, got {}'.format(name, vector.size))
+    if not np.all(np.isfinite(vector)):
+        raise CellFrameError('{} must be finite'.format(name))
+    return vector
+
+
+def _parse_view_bias(value, label):
+    """Validate an optional emitted-target bias on an edge."""
+    mapping = _require_mapping(value, '{}: view_bias'.format(label))
+    offset = _parse_vector3(
+        mapping.get('offset_m'), '{}: view_bias.offset_m'.format(label))
+    sigma = _parse_vector3(
+        mapping.get('sigma_m'), '{}: view_bias.sigma_m'.format(label))
+    if np.any(sigma < 0.0):
+        raise CellFrameError(
+            '{}: view_bias.sigma_m must be non-negative'.format(label))
+    verification = _require_text(
+        mapping.get('verification'), '{}: view_bias.verification'.format(label))
+    if verification not in VERIFICATION_STATES:
+        raise CellFrameError(
+            '{}: view_bias.verification {!r} is not one of {}'.format(
+                label, verification, ', '.join(VERIFICATION_STATES)))
+    samples = _non_negative_int(
+        mapping.get('samples', 0), '{}: view_bias.samples'.format(label))
+    if verification in _VERIFIED_STATES and samples < 1:
+        raise CellFrameError(
+            '{}: view_bias {} requires at least one sample'.format(
+                label, verification))
+    note = mapping.get('note', '')
+    if note is None:
+        note = ''
+    if not isinstance(note, str):
+        raise CellFrameError(
+            '{}: view_bias.note must be a string'.format(label))
+    return ViewBias(
+        offset_m=offset,
+        sigma_m=sigma,
+        calibration_id=_require_text(
+            mapping.get('calibration_id'),
+            '{}: view_bias.calibration_id'.format(label)),
+        date=_require_date(
+            mapping.get('date'), '{}: view_bias.date'.format(label)),
+        evidence=_parse_evidence(
+            mapping.get('evidence'), '{}: view_bias'.format(label)),
+        verification=verification,
+        samples=samples,
+        note=note.strip(),
+    )
+
+
+def _parse_jaw(value, label):
+    """Validate an optional jaw opening mapping on a tool."""
+    mapping = _require_mapping(value, '{}: jaw'.format(label))
+    closing_axis = _require_text(
+        mapping.get('closing_axis'), '{}: jaw.closing_axis'.format(label))
+    command_to_mm = _finite_float(
+        mapping.get('command_to_mm'), '{}: jaw.command_to_mm'.format(label))
+    if command_to_mm <= 0.0:
+        raise CellFrameError(
+            '{}: jaw.command_to_mm must be positive'.format(label))
+    tilt_value = mapping.get('tilt_deg')
+    tilt_deg = None
+    if tilt_value is not None:
+        tilt_deg = _finite_float(
+            tilt_value, '{}: jaw.tilt_deg'.format(label))
+    raw_samples = mapping.get('gap_samples_mm') or []
+    if not isinstance(raw_samples, list):
+        raise CellFrameError(
+            '{}: jaw.gap_samples_mm must be a list'.format(label))
+    samples = []
+    for index, entry in enumerate(raw_samples):
+        sample_label = '{}: jaw.gap_samples_mm[{}]'.format(label, index)
+        entry = _require_mapping(entry, sample_label)
+        command = _finite_float(
+            entry.get('command'), '{}.command'.format(sample_label))
+        feedback = _finite_float(
+            entry.get('feedback_mm'), '{}.feedback_mm'.format(sample_label))
+        if feedback < 0.0:
+            raise CellFrameError(
+                '{}: feedback_mm must be non-negative'.format(sample_label))
+        modelled = command_to_mm * command
+        if abs(modelled - feedback) > _JAW_GAP_TOLERANCE_MM:
+            raise CellFrameError(
+                '{}: command {} models {:.1f} mm, measured {:.1f} mm'
+                .format(sample_label, command, modelled, feedback))
+        samples.append((command, feedback))
+    return Jaw(
+        closing_axis=closing_axis,
+        command_to_mm=command_to_mm,
+        gap_samples_mm=tuple(samples),
+        tilt_deg=tilt_deg,
+    )
+
+
 def _parse_edge(entry, index):
     """Parse and validate one transform entry."""
     entry = _require_mapping(
@@ -299,6 +454,10 @@ def _parse_edge(entry, index):
         note = ''
     if not isinstance(note, str):
         raise CellFrameError('{}: note must be a string'.format(label))
+    bias_value = entry.get('view_bias')
+    view_bias = None
+    if bias_value is not None:
+        view_bias = _parse_view_bias(bias_value, label)
     return FrameEdge(
         parent=parent,
         child=child,
@@ -312,6 +471,7 @@ def _parse_edge(entry, index):
         verification=verification,
         residual=residual,
         note=note.strip(),
+        view_bias=view_bias,
     )
 
 
@@ -355,6 +515,10 @@ def _parse_tool(entry, index):
         note = ''
     if not isinstance(note, str):
         raise CellFrameError('{}: note must be a string'.format(label))
+    jaw_value = entry.get('jaw')
+    jaw = None
+    if jaw_value is not None:
+        jaw = _parse_jaw(jaw_value, label)
     return Tool(
         name=name,
         parent=parent,
@@ -369,6 +533,7 @@ def _parse_tool(entry, index):
         verification=verification,
         residual=residual,
         note=note.strip(),
+        jaw=jaw,
     )
 
 
@@ -525,6 +690,54 @@ def transform_between(cell, source, target):
     return invert_transform(source_to_root) @ target_to_root
 
 
+def view_bias_for(cell, frame):
+    """Return the registered emitted-target bias for a frame, or ``None``."""
+    for edge in cell.edges:
+        if edge.child == frame:
+            return edge.view_bias
+    return None
+
+
+def apply_view_bias(cell, frame, document):
+    """Return a copy of an emitted target document shifted by the view bias.
+
+    ``document`` is the CLI/node target shape: ``center_m`` plus a
+    ``transform`` whose translation is the same point. Both are shifted so the
+    ``CellTarget`` consistency check keeps holding, and the applied offset is
+    written back into the document as ``view_bias_m`` / ``view_bias_sigma_m``.
+    A frame without a bias is returned unchanged.
+    """
+    bias = view_bias_for(cell, frame)
+    if bias is None:
+        return document
+    return shift_target(document, bias)
+
+
+def shift_target(document, bias):
+    """Shift a target document by one :class:`ViewBias`.
+
+    Split out from :func:`apply_view_bias` so a long-running node can resolve
+    the bias once and reuse it per frame.
+    """
+    if not isinstance(document, dict) or 'center_m' not in document:
+        raise CellFrameError('cannot apply a view bias without center_m')
+    shifted = dict(document)
+    center = np.asarray(document['center_m'], dtype=np.float64).reshape(-1)
+    if center.size < 2:
+        raise CellFrameError(
+            'cannot apply a view bias to a {}D center'.format(center.size))
+    used = min(center.size, bias.offset_m.size)
+    center[:used] = center[:used] + bias.offset_m[:used]
+    shifted['center_m'] = center.tolist()
+    if 'transform' in document:
+        transform = np.array(document['transform'], dtype=np.float64)
+        transform[:3, 3] = transform[:3, 3] + bias.offset_m
+        shifted['transform'] = transform.tolist()
+    shifted['view_bias_m'] = bias.offset_m.tolist()
+    shifted['view_bias_sigma_m'] = bias.sigma_m.tolist()
+    return shifted
+
+
 def missing_evidence(cell, repository_root):
     """Return the calibrations whose evidence path is missing on disk."""
     missing = []
@@ -532,6 +745,12 @@ def missing_evidence(cell, repository_root):
         path = os.path.join(repository_root, edge.evidence)
         if not os.path.isfile(path):
             missing.append('{}: {}'.format(edge.label, edge.evidence))
+        if edge.view_bias is not None:
+            bias_path = os.path.join(repository_root, edge.view_bias.evidence)
+            if not os.path.isfile(bias_path):
+                missing.append('{}: {} ({})'.format(
+                    edge.label, edge.view_bias.evidence,
+                    edge.view_bias.calibration_id))
     for tool in cell.tools:
         path = os.path.join(repository_root, tool.evidence)
         if not os.path.isfile(path):
