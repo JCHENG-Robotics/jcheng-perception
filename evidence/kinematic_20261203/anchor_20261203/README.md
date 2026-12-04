@@ -123,3 +123,16 @@ also still marginal on this object.
 Next: pair the tray measurement with the top reference over 3-4 poses (j4
 sweep). A constant depth offset is a hand-eye translation correction; a
 pose-dependent one is FK.
+
+## Relative inlier gate: tried and reverted (2026-12-04)
+
+Relaxing the plane inlier test to a *relative* reference (median sample height,
++/-30 mm) so a chain depth offset cannot reject every sample made the gate
+engage on 18 of 67 frames at j4 80, but the accepted plane was not the tray:
+the reading was (0.272, +0.195, -0.021) against the top reference
+(0.212, +0.016) - 180 mm off in y and below the table. A permissive gate that
+picks the wrong plane is worse than a rejection, so the strict
+absolute-height gate (fail closed) is kept.
+
+Order of work that follows: correct the wrist chain's ~47 mm depth offset
+first, then this tray can be measured with the strict gate.
