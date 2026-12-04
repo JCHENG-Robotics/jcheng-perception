@@ -1,0 +1,51 @@
+# 2026-12-03/04 — absolute anchor attempt for the wrist chain
+
+Status: **negative result, recorded**. The wrist chain's absolute error is not a
+rigid offset, so a single anchored board pose does not remove it.
+
+## What was captured
+
+* Five poses, board fixed, both views see it: wrist PnP 0.058-0.077 px, top PnP
+  0.131 px. Joints `[0, 76.1, -102.9, 85.1/80.1/75.1/70.0, 3.5, 3.0]` and
+  `[10.0, 76.0, -100.0, 68.0, 11.9, 3.0]`.
+* The board pose was measured from the **top** camera (`board_base.json`,
+  reproj 0.131 px) and used to anchor the fit.
+
+## Results
+
+| fit | poses | board | result |
+|---|---|---|---|
+| anchored only | 5 | fixed (top) | 4.19 mm / 0.19 deg, **6 parameters at bounds** (only j4 varies) |
+| free (control) | 16 | free | 4.31 mm / 0.62 deg |
+| joint anchored + free | 21 | 16 free + 5 fixed | **26.4 mm / 0.61 deg**, parameters at bounds |
+
+The joint fit cannot satisfy both placements with one chain and one absolute
+board pose, so the absolute error is not a rigid offset absorbed by the free
+board group.
+
+## Cross-checks
+
+* Top camera against the known seated-tray slot `(0.19908, 0.00044)`:
+  **21-22 mm** at two poses, so the top is roughly right.
+* Top vs wrist on the *same fixed board*: a constant
+  `(-11.5, +60.9, +23.9) mm / 2.6 deg` across all five poses (base frame, and
+  the cell frame is axis-aligned with base).
+* Wrist on the **seated tray** (depth path engaged, sigma 0.002) vs the same
+  slot: `(-59.5, +31.9)` and `(-64.1, +26.4) mm` at two poses. The directions
+  disagree with the board delta (cosine -0.63), so the tray measurement carries
+  its own bias of about `(-48, -29) mm` on top of the chain error.
+
+## Interpretation
+
+Two separate defects:
+
+1. **Chain absolute error** ~`(-11, +61, +24) mm / 2.6 deg` in the j4 60-89
+   band, constant across the sampled poses. A constant base-frame offset is not
+   representable as a hand-eye change (it does not commute with FK), so it
+   cannot be folded into the calibrated package; it needs a registration-level
+   fix or a joint-value-dependent model term.
+2. **Tray-fit bias** ~`(-48, -29) mm` from the grid/rim geometry, independent of
+   the chain. This is the same class of error the monocular fallback produced.
+
+The two-view `<= 15 mm` gate is not met. Top-primary stands; the wrist metric
+stays Unverified.
