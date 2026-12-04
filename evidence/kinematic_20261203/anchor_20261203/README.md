@@ -136,3 +136,30 @@ absolute-height gate (fail closed) is kept.
 
 Order of work that follows: correct the wrist chain's ~47 mm depth offset
 first, then this tray can be measured with the strict gate.
+
+## Depth scale and tray stability (2026-12-04)
+
+**Wrist depth scale.** Comparing the wrist depth at the board centre with the
+board PnP distance (both in the camera frame, so no chain involved) over five
+poses at 0.42-0.45 m gives depth/PnP = **1.207 +/- 0.010**, i.e. the true depth
+unit is about **0.000083 m/unit**, not the 0.0001 the SDK reports (a 17-20 %
+overestimate). This is the direct cause of the strict plane gate rejecting
+every grid sample: 20 % of 0.25-0.45 m is 50-90 mm, far outside the +/-30 mm
+window.
+
+**Tray detector stability.** Two consecutive runs at the same pose with no
+motion:
+
+| run | top tray | wrist tray |
+|---|---|---|
+| 1 | (0.2135, +0.0192) | (0.2891, +0.0827) |
+| 2 | (0.1820, +0.0138) | (0.1365, +0.0267) |
+
+The top camera's own tray reading moved **31 mm** between runs, and the wrist's
+moved with the depth scale. The earlier "top matches the tape to 0.4 mm" was a
+single sample and does not survive as a reference.
+
+**Consequence.** The tray is not a usable `<= 15 mm` acceptance target: its
+detection noise alone exceeds the gate. The board PnP is stable to < 1 mm across
+poses and should be the two-view validation target. The 62 mm chain
+disagreement on the board remains open and still needs an external length.
