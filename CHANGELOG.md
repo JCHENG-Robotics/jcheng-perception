@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- slot target long-side correction (2026-12-04): the two long pocket
+  walls are exactly 86 mm apart (the tray and the fixture are the same
+  128 x 86 mm, differing only in depth), but the 2026-12-01 free fit
+  measured 75.2 mm and sat -2.04 mm off the tray midline. `slot_from_edges`
+  now takes the seated tray's silhouette centre as the transverse
+  reference and reports the free offsets as a diagnostic
+  (`width_used_mm`, `long_pair_bias_mm`); a pair that disagrees with
+  the midline by more than `--max-size-error` fails closed. The
+  recorded target moves from `(0.19908, 0.00044)` to
+  `(0.19905, 0.00248)` m; yaw is unchanged at `0.973 deg`.
 - Jazzy-only baseline (2026-12-02): the `ros-build-humble-edge` CI job is
   retired and the supported build path is Jazzy. The Pi 5 Humble vendor
   container is frozen and no longer CI-gated; it must be rebuilt on Jazzy

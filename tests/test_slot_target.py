@@ -82,6 +82,43 @@ def test_slot_from_edges_recovers_the_constructed_slot():
     assert abs(geometry['width_measured_m'] - width) < 1e-12
 
 
+def test_slot_from_edges_uses_the_silhouette_midline():
+    """A long side that slips inwards must not drag the centre with it.
+
+    The tray is a snug fit in a 128 x 86 mm pocket, so the two long walls are
+    exactly 86 mm apart.  Here the +y side is fitted 11 mm inside the true
+    wall (the 2026-12-01 free fit measured 75.2 mm): the free midpoint moves by
+    half of that, the silhouette midline does not.
+    """
+    length, width = 0.128, 0.086
+    centre = np.array([0.20, 0.0])
+    long_dir = np.array([1.0, 0.0])
+    short_dir = np.array([0.0, 1.0])
+    near = centre + long_dir * (length / 2.0)
+    far = centre - long_dir * (length / 2.0)
+    long_sides = [
+        {'point': centre + short_dir * (width / 2.0) - short_dir * 0.011,
+         'direction': long_dir},
+        {'point': centre - short_dir * (width / 2.0), 'direction': -long_dir},
+    ]
+    short_sides = [{'point': far, 'direction': short_dir}]
+
+    free = slot_target.slot_from_edges(
+        near, long_sides, short_sides, length=length, width=width)
+    assert abs(free['width_measured_m'] - (width - 0.011)) < 1e-12
+    assert abs(free['width_used_m'] - (width - 0.011)) < 1e-12
+    # half of the 11 mm slip becomes a centre error, towards the slipped side
+    assert abs(free['center'][1] - centre[1] + 0.0055) < 1e-12
+
+    pinned = slot_target.slot_from_edges(
+        near, long_sides, short_sides, length=length, width=width,
+        width_midline=centre)
+    assert abs(pinned['center'][1] - centre[1]) < 1e-12
+    assert abs(pinned['width_used_m'] - width) < 1e-12
+    assert abs(pinned['width_pair_bias_m'] - 0.0055) < 1e-12
+    assert abs(pinned['width_measured_m'] - (width - 0.011)) < 1e-12
+
+
 def test_measure_slot_reproduces_the_recorded_target():
     import cv2
 
@@ -99,6 +136,12 @@ def test_measure_slot_reproduces_the_recorded_target():
                - recorded['measured_length_mm']) < 1e-6
     assert abs(payload['measured_width_mm']
                - recorded['measured_width_mm']) < 1e-6
+    assert abs(payload['width_used_mm'] - 86.0) < 1e-9
+    assert abs(payload['long_pair_bias_mm']
+               - recorded['long_pair_bias_mm']) < 1e-6
+    # the 2026-12-01 free long-side pair is 10.8 mm narrow and ~2 mm off the
+    # tray midline; the bias field records that, it is not silently dropped
+    assert -6.0 < payload['long_pair_bias_mm'] < -0.5
 
 
 def test_measure_slot_rejects_a_wrong_pocket_length():
