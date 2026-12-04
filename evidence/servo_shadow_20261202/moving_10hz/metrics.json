@@ -1,0 +1,77 @@
+{
+  "coasted": 4,
+  "created": "2026-12-02",
+  "end": {
+    "position_m": [
+      0.3368,
+      0.0086
+    ],
+    "yaw_deg": -45.57
+  },
+  "frames": 294,
+  "interval_s": {
+    "max": 0.400476,
+    "median": 0.100119,
+    "n": 289,
+    "p95": 0.100119
+  },
+  "limits": [
+    "no in-motion frame saved; object identity during the motion is inferred from the smooth 8.6 mm/100 ms trajectory, the colour-only top observation and the return to the tray rest pose",
+    "top-only; fused wrist view not exercised",
+    "the reference is the next measurement, not an independent ground truth"
+  ],
+  "measured": 290,
+  "position_x_m": {
+    "max": 0.36290643655362564,
+    "median": 0.34610314015225346,
+    "n": 290,
+    "p95": 0.3575421616079917
+  },
+  "position_y_m": {
+    "max": 0.013031807102205337,
+    "median": -0.0039183873102885845,
+    "n": 290,
+    "p95": 0.007524602341495821
+  },
+  "prediction_mm_all": {
+    "max": 0.06386135138462085,
+    "median": 0.015115412416487796,
+    "n": 289,
+    "p95": 0.030582004282978498
+  },
+  "prediction_mm_moving": {
+    "max": 0.06386135138462085,
+    "median": 0.015628732088022713,
+    "n": 272,
+    "p95": 0.031026481580582625
+  },
+  "prediction_mm_static": {
+    "max": 0.017311605034202725,
+    "median": 0.008142850421509156,
+    "n": 17,
+    "p95": 0.016487470620700957
+  },
+  "rest_pose_after": "0.229, 0.126 m / -1.2 deg at 13:03 (tray back on the table)",
+  "session": "camera-only shadow, top view only, 10 Hz, tray hand-moved by a person at the table",
+  "source_commit": "7d8218b",
+  "speed_mps": {
+    "max": 0.23621826679005423,
+    "median": 0.06963348107389178,
+    "n": 294,
+    "p95": 0.14398725500435022
+  },
+  "start": {
+    "position_m": [
+      0.3519,
+      -0.0169
+    ],
+    "yaw_deg": -66.91
+  },
+  "valid": 294,
+  "yaw_deg": {
+    "max": 89.42929475881245,
+    "median": -56.80748824096312,
+    "n": 290,
+    "p95": -35.61702634410839
+  }
+}

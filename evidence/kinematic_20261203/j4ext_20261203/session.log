@@ -1,0 +1,91 @@
+=== pose 1 [0,76,-103,85,3.5,3] 18:14:27
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:14:27.644033+00:00", "frame_id": "base_link"}, "seq": 30897, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:14:27.644033+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [0.0, 76.1, -102.9, 85.1, 3.5, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 1: [0,76,-103,85,4,3]
+  ok: reproj 0.061 px, centre (302, 220), width 24% of frame
+
+wrote /home/ckw/wristcap20261203/sess4/poses.jsonl
+capture rc=0
+=== pose 2 [0,76,-103,80,3.5,3] 18:14:54
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:14:54.253567+00:00", "frame_id": "base_link"}, "seq": 31815, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:14:54.253567+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [0.0, 76.1, -102.9, 80.1, 3.5, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 2: [0,76,-103,80,4,3]
+  ok: reproj 0.080 px, centre (304, 260), width 24% of frame
+
+wrote /home/ckw/wristcap20261203/sess4/poses.jsonl
+capture rc=0
+=== pose 3 [0,76,-103,75,3.5,3] 18:15:20
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:15:20.897079+00:00", "frame_id": "base_link"}, "seq": 32735, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:15:20.897079+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [0.0, 76.1, -102.9, 75.0, 3.5, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 3: [0,76,-103,75,4,3]
+  ok: reproj 0.084 px, centre (305, 299), width 24% of frame
+
+wrote /home/ckw/wristcap20261203/sess4/poses.jsonl
+capture rc=0
+=== pose 4 [0,76,-103,70,3.5,3] 18:15:47
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:15:47.435885+00:00", "frame_id": "base_link"}, "seq": 33654, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:15:47.435885+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [0.0, 76.1, -102.9, 70.0, 3.5, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 4: [0,76,-103,70,4,3]
+  ok: reproj 0.086 px, centre (305, 338), width 24% of frame
+
+wrote /home/ckw/wristcap20261203/sess4/poses.jsonl
+capture rc=0
+=== pose 5 [0,76,-103,65,3.5,3] 18:16:14
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:16:14.568975+00:00", "frame_id": "base_link"}, "seq": 34584, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:16:14.568975+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [0.0, 76.1, -102.9, 65.1, 3.5, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 5: [0,76,-103,65,4,3]
+  ok: reproj 0.113 px, centre (306, 378), width 24% of frame
+
+wrote /home/ckw/wristcap20261203/sess4/poses.jsonl
+capture rc=0
+=== pose 6 [0,76,-103,60,3.5,3] 18:16:41
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:16:41.230193+00:00", "frame_id": "base_link"}, "seq": 35504, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:16:41.230193+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [0.0, 76.1, -102.9, 60.1, 3.5, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 6: [0,76,-103,60,4,3]
+  BOARD NOT DETECTED in 8 frames — reposition, then resume with --start-at 6
+stopped at pose 6
+capture rc=1
+=== pose 7 [10,76,-100,68,12,3] 18:17:08
+{"accepted": true, "safety": {"header": {"stamp": "2026-12-03T10:17:08.966018+00:00", "frame_id": "base_link"}, "seq": 36444, "state": "ARMED_IDLE", "stop_latched": false, "safety_generation": 464, "stop_kind": "NONE", "violation_codes": [], "violations": ["reset by operator: retry: camera USB event clear"], "config_hash": "sha256:e36f6e5035c1d5b69b415476f10283cc62489027321fd836f472e39c4c068367", "profile_hash": "sha256:58d81c1ca03bd9e3996c830daa3fc2f06811cb66111cd2906129960539e688b0", "last_valid_state_at": "2026-12-03T10:17:08.966018+00:00"}}
+{"validate": {"approved": true, "reason_code": "OK", "violations": []}}
+{"outcome": "COMPLETED", "reason": "OK", "measured_deg": [10.0, 76.1, -100.1, 67.9, 11.9, 3.0]}
+{"release": {"released": true}}
+move rc=0
+session /home/ckw/wristcap20261203/sess4 — 1 poses, hand-guided mode
+
+=== pose 7: [10,76,-100,68,12,3]
+  ok: reproj 0.096 px, centre (310, 335), width 25% of frame
+
+wrote /home/ckw/wristcap20261203/sess4/poses.jsonl
+capture rc=0
+session done 18:17:35

@@ -1,0 +1,35 @@
+{
+  "note": "board placement change between the j4 65-89 round and the j4 57-62 round; the second placement is aligned back with this rigid transform (old board frame)",
+  "translation_mm": [
+    -4.79,
+    42.2,
+    1.36
+  ],
+  "rotation_deg": 0.723,
+  "matrix": [
+    [
+      0.999944,
+      -0.010101,
+      -0.003276,
+      -0.004791
+    ],
+    [
+      0.010078,
+      0.999926,
+      -0.006831,
+      0.042197
+    ],
+    [
+      0.003345,
+      0.006798,
+      0.999971,
+      0.001357
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ]
+}

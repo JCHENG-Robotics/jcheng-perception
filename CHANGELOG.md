@@ -12,6 +12,249 @@ their original narrative order.
   retired and the supported build path is Jazzy. The Pi 5 Humble vendor
   container is frozen and no longer CI-gated; it must be rebuilt on Jazzy
   before any new edge deployment. No package code changed.
+
+- K27 bottle-brand detector documented (2026-12-03): `docs/K27_BOTTLE_BRAND.md`
+  records the two-stage YOLO-World + DINOv2/HSV reference profile, its
+  parameters (imgsz 1280, conf/iou 0.2/0.5, wrist event window, brand/negative
+  sets), known weaknesses and the `1015` dataset rights (internal-only,
+  `consent: not recorded`, `redistribution: none`). ADR 0005
+  (`docs/adr/0005-promptable-detector-licence-boundary.md`) keeps the
+  promptable detector **optional and non-default**: Ultralytics YOLO-World is
+  **AGPL-3.0**, no weights or brand reference images enter git, runtime/service
+  use needs legal sign-off or a commercial licence, and the optional annotation
+  code stays in `jcheng-learning`. `LICENSE-REVIEW.md` gains the YOLO-World row;
+  only `config/k27_bottle_brand.yaml` is added here. No runtime import and no
+  motion command.
+- Wrist depth audit and tray-plane fix (2026-12-03): `_sample_corner_depth`
+  treats an out-of-frame corner as NaN (no wrapped slice) and drops the
+  65535/zero sentinels; the fallback deprojects undistorted corners; the tray
+  depth path samples a 7x7 inset grid and fits the tray-top plane instead of
+  gating on corner heights; a view without a usable depth plane raises
+  `ServoObservationError` ("wrist view rejected") instead of blending a biased
+  monocular rectangle. A three-pose re-capture with the depth path active is a
+  **negative** result: 59-69 mm wrist-to-top (vs 52.6 mm fallback) with a
+  pose-dependent residual, pointing at the j4 58-74 deg kinematic gap.
+  `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`;
+  `evidence/two_view_20261203/`. The P3 15 mm bound stays unmet, top-primary
+  stands and the wrist metric stays Unverified.
+- Operator camera preview retired (2026-12-03): the independent preview service
+  (`deploy/preview/`, its systemd user unit and tests) is removed; the
+  perception producer is the only camera owner and `--preview-jpeg` publishes
+  `<top|wrist>.jpg` copies. Colour profile falls back MJPG -> RGB -> YUYV.
+
+- Wrist kinematic package, j4 extension (2026-12-03): six new fixed-board poses
+  at j4 65-89 deg (commanded motion, operator-authorized) merged with the
+  seven 2026-12-03 poses refit the 23-parameter package over 13 poses: board
+  spread 43.46 mm -> **4.32 mm** (0.62 deg), leave-one-out max **5.10 mm**
+  (0.97 deg). `config/wrist_kinematics_piper_x.yaml` and the
+  `wrist_camera_left` matrix in `config/cell_piper_x.yaml` are updated
+  together (`calib_flange_left_wrist_20261203_j4band`). The a4/d5 corrections
+  move (-21 -> -7 mm, -0.8 -> +3.3 mm), which is what the 7-pose set could not
+  explain. j4 57-89 deg is measured; 55-56 deg is still extrapolation (the
+  board leaves the wrist frame below j4 57); the P3 two-view tray re-test
+  (<= 15 mm) is not re-run yet. Evidence
+  `evidence/kinematic_20261203/j4ext_20261203/`.
+- Camera preview removed (2026-12-03): the independent operator preview
+  service (`deploy/preview/`, its `systemd --user` unit and
+  `tests/test_camera_preview.py`) is retired, together with the
+  `perception-owner` hand-off file. The perception producer is now the only
+  process that opens the cameras; with `--preview-jpeg` it publishes
+  `<top|wrist>.jpg` copies and every other tool (the calibration capture,
+  diagnostics) reads those copies instead of enumerating or opening a device.
+  Colour-profile selection falls back **MJPG → RGB → YUYV** (`_color_profile`):
+  this Orin USB tree streams no MJPG colour frames on either Gemini camera, so
+  asking for MJPG starts a pipeline that never delivers a frame. MJPG bytes are
+  still written through to the tap unchanged; a non-MJPG frame is encoded once.
+  Ops rules that stay: exactly one producer per run, and never share a USB hub
+  with the CAN adapters (power and bandwidth).
+- Wrist tray audit (2026-12-03): the P3 two-view residual (52.6 mm) is the
+  fixed-height monocular fallback, not a depth/plane fit — all 143 wrist
+  records across the P3 captures and the retest carry the fallback constants
+  (z 0.017, sigma 0.006) because the depth gate rejects the cropped, oblique
+  visible band. Fixes: `_sample_corner_depth` (a corner outside the frame is
+  NaN instead of a wrapped slice, the 65535/zero sentinels are dropped) and
+  the fallback deprojects undistorted corners. `docs/WRIST_DEPTH_AUDIT.md`
+  records the findings and the next experiment; the P3 bound stays unmet and
+  the wrist metric Unverified. Top-primary stands.
+- Calibrated wrist chain P3 re-test (2026-12-03): with the calibrated chain
+  active (A/B shift -40.9/-5.4 mm on the same pose), the top-vs-wrist tray
+  distance is still 52.6 mm at a P3-like pose (24/27 both-view frames, 0 %
+  within the 30 mm gate). The board-based held-out validation says the camera
+  extrinsic is good (2-7 mm), so the residual is the wrist depth/plane tray
+  fit, not the extrinsic. The P3 bound is not met; the next investigation is
+  the wrist depth scale/plane fit. Top-primary stands; the wrist metric stays
+  Unverified for the tray target. Evidence
+  `evidence/kinematic_20261203/retest_20261203/`.
+
+- Calibrated wrist chain applied (2026-12-03): `config/wrist_kinematics_piper_x.yaml`
+  holds the working-range kinematic package (fitted joint zeros and link
+  lengths) and `config/cell_piper_x.yaml`'s `wrist_camera_left` matrix is the
+  paired flange->camera transform. `live_fused_target.py --wrist-kinematics`
+  uses the calibrated chain for the wrist FK only; the system planner keeps
+  the URDF/touch-point kinematics. The package is empirical (the length
+  corrections absorb gravity/deflection and the absolute scale is not
+  identifiable from a monocular board), so the chain and the matrix are guard-
+  tested as a pair against `evidence/kinematic_20261203/`. The P3 four-capture
+  re-test is still pending; the wrist metric stays Unverified until it passes.
+## [0.2.0] — 2026-12-03
+
+- Wrist kinematic calibration (2026-12-03): `scripts/kinematic_calibrate.py`
+  fits 6 joint zeros, 5 link-length corrections, the flange->camera transform
+  and one fixed board pose over fixed-board captures (scipy least squares,
+  weak gauge priors, leave-one-out). Seven training poses plus three held-out
+  working-range poses: board spread 29.8 -> 1.75 mm (3.21 -> 0.46 deg);
+  leave-one-out max 6.73 mm; held-out 4.5 / 2.4 / 7.0 mm versus 26.0 / 18.6 /
+  37.1 mm for the nominal model. The fitted length corrections (-34/-37/
+  -21 mm) are not plausible URDF errors; they behave like a rigid
+  approximation of gravity/deflection, and the absolute scale is not
+  identifiable from a monocular board with a free board pose, so the package
+  must be applied together. Not applied to the runtime config yet; the P3
+  four-capture re-test is the acceptance gate. `docs/KINEMATIC_CALIBRATION.md`
+  and `evidence/kinematic_20261203/`.
+
+- Hand-eye recalibration attempt (2026-12-03): four fixed-board poses
+  (11x8 / 17 mm, board PnP 0.069-0.105 px). The 4-pose TSAI fails its gates:
+  22.75 mm fixed-board base spread / 3.06 deg rotation spread. Pose 3
+  (joint1 83.9 deg) is the rotation outlier (dropping it gives 16.5 mm /
+  0.70 deg), and the 2026-11-30 tool matrix gives 45.1 mm / 3.94 deg at the
+  same poses. The inconsistency is in the arm pose model (runtime FK ~3 deg
+  off at the base-rotated pose), not in the board detection or a missing
+  tool offset; a single hand-eye transform cannot meet the 15 mm P3 bound.
+  Next: kinematic calibration over the working range, or top-primary. The
+  tool and its gates remain valid. Evidence `evidence/handeye_20261203/`.
+
+- Wrist hand-eye recalibration tooling (2026-12-03): `scripts/handeye_calibrate.py`
+  takes static poses (one wrist frame + measured joints per pose), detects the
+  known 11x8 / 17 mm board with `findChessboardCornersSB`, solves the pose with
+  IPPE, and runs `cv2.calibrateHandEye` (TSAI) with the runtime kinematics and
+  the wrist intrinsics. It reports the fixed-board spread and the camera-axis
+  tilt gates. `docs/HANDEYE_RECALIBRATION.md` documents the supervised
+  procedure and the P3 re-test. A synthetic test recovers a known
+  flange->camera transform to < 1 mm / 0.5 deg; the board detection was
+  validated on the 2026-11-30 wrist board image (0.085 px reprojection). The
+  recalibration capture is pending; the top-primary decision and the
+  Unverified wrist metric stand until it is done.
+
+- P3 analysis correction (2026-12-03): the four captures each carried a
+  different arm pose (joint1 18-51 deg, joint6 16 to -75 deg) as well as a
+  different tray pose. Fitting `wrist - top = offset + k * (top - camera)`
+  over the 119 paired frames leaves 23.3 mm (offset only), 20.2 mm (offset +
+  radial depth scale, k = 0.075) and 20.4 mm (radial scale + tool-matrix
+  translation) median residual, so the disagreement is not a depth scale or
+  a constant chain offset. It varies with the arm pose, i.e. a hand-eye/FK
+  calibration error and/or a view-dependent wrist plane-fit bias. P3's fix is
+  a proper hand-eye recalibration (known board, TSAI, several arm poses).
+  The top-primary decision stands; the wrist metric is Unverified.
+
+
+- Two-view metric at four tray poses (2026-12-03): one hand-guided arm pose,
+  four operator-placed tray poses, camera-only. Top-vs-wrist distance medians
+  52.2 / 21.1 / 51.3 / 35.8 mm, so the P3 15 mm bound is not met; dy is
+  consistently positive (+16 to +52 mm) and dx changes sign, pointing to a
+  chain/hand-eye offset plus a view-dependent component. The 30 mm fusion
+  gate rejected two poses, passed one at 42 % and passed one at 100 % (which
+  would blend a 21 mm-biased wrist at 0.7). Moving-target servo therefore
+  stays top-primary until the wrist metric is corrected; the wrist metric is
+  Unverified at these poses. Evidence `evidence/two_view_20261203/`.
+
+- Two-view agreement logging and metric (2026-12-03): the live producer
+  accepts `--view-log` and writes one JSONL record per frame with the top and
+  wrist observations (pose, yaw, depth, sigma) or the rejection reason, before
+  fusion and before the wrist long-axis alignment. `scripts/eval_two_view.py`
+  pairs the views, reports the planar/yaw disagreement overall and per joint
+  pose (a > 5 deg joint change starts a new group), the signed cell-frame
+  dx/dy, the 30 mm/15 deg fusion gate and the P3 15 mm bound.
+  `docs/TWO_VIEW_METRIC.md` documents the 3-5 pose procedure. The log is
+  diagnostic only; it does not change the target, fusion or motion path. The
+  logging path was smoke-tested on the Orin (2 frames, top accepted, wrist
+  rejected with its footprint error). The real 3-5 pose dataset is not
+  collected yet.
+
+- Fused top+wrist camera shadow (2026-12-02): after the arm was hand-guided
+  in teach to a working pose (no commanded motion), a 10 s run at 10 Hz
+  produced 40 measured targets with `top_335l 0.30 / wrist_305 0.70`. The
+  settled fused pose was (0.2125, 0.1207 m) / -0.92 deg and the shadow
+  prediction error was 3.6 um median / 52 um max at 100 ms; 11 frames were
+  fusion-rejected and coasted, and the first three frames locked onto another
+  bright object before the wrist prior settled. The teach-enable frame is not
+  sent from software; the hand-guide is an operator action. No arm motion was
+  commanded.
+
+- Moving-target camera shadow (2026-12-02): a 30 s top-only run at 10 Hz
+  caught a hand-moved tray (speed 69.6 mm/s median, 144 p95, 236 max). The
+  shadow prediction error at 100 ms was 0.015 mm median / 0.031 p95 /
+  0.064 max, versus ~7 mm for a zero-order hold at the same speed; 290/294
+  frames were measured, the 4 misses were coasted and bridged, and all 294
+  were valid. This is consistency against the next measurement, not an
+  independent pose-accuracy claim; no in-motion frame was saved and the fused
+  wrist view was not exercised. Camera-only: no arm motion.
+
+- Servo tracker and a 2x faster edge fit (2026-12-02): `servo_tracker.py`
+  adds a timestamped constant-velocity Kalman filter over the tray pose
+  `[x, y, yaw, vx, vy, omega]`, with yaw handled modulo pi, speed-gated
+  prediction and bounded coast/lost. `scripts/eval_tracker.py` runs seg-fit
+  over the 4 fps sweep and shows the tracker raises valid targets from 61/81
+  to 75/81; a one-frame hold is 1.31 mm median but a 0.5-0.75 s hold reaches
+  84 mm, so a control target must be gated on `source_age_s <= 0.25`.
+  Prediction at 250/500 ms does not beat holding on this start-stop sweep; the
+  10 Hz constant-velocity unit test is the positive case. The known-rectangle
+  edge fit was vectorised with an equivalence-tested bilinear grid: 17.4 ->
+  2.5 ms, so seg-fit drops from 30.6 to 16.1 ms at imgsz 640 and fits inside a
+  20 Hz tick. `live_fused_target.py --tracker shadow` runs the same
+  `ShadowTracker` beside the live stream and writes a sidecar JSONL
+  (prediction error, filtered pose/velocity, age, coast/valid) without
+  changing the published target. First camera-only run on the Orin
+  (2026-12-02, 25 top-view targets, static tray): all valid, shadow
+  prediction error 1 um median / 6.2 um max at 200 ms, estimated speed
+  6.7 mm/s median / 21 mm/s max (measurement noise), no coasting. The arm was
+  parked at zero, so the wrist view was rejected and the run used the top view
+  only; no arm motion was performed.
+
+- Offline tray-target benchmark and 4-corner labels (2026-12-02): a
+  quality-gated label builder turns the known-rectangle sweep fits into a
+  YOLO-pose dataset (68 train / 13 val / 9 cross-session test, 640x480), and
+  `scripts/eval_track.py` scores the live colour producer, the colour, seg and
+  keypoint seeded edge fits, and a YOLO11n-pose 4-corner model on the same
+  frames. Scoring is symmetry-invariant in the undistorted top-camera frame.
+  Baseline: with its production cell window the live colour producer covers
+  58/90 frames and, where it succeeds, has a 12.9 px corner median, a 7.2 deg
+  yaw median and an 87 deg yaw p95 (90 deg axis flips); the seeded edge fits
+  reach 0.56-0.66 px median; the 640 full-frame keypoint model is 100 %
+  covered at 9 ms but 4.6 px median and 16 px p95, so the P1 exit criterion
+  (<= 1 px median, <= 2 px p95) is not met. A second iteration added a
+  fixed-scale ROI-crop dataset and a crop-trained model (`keypoint-crop`,
+  5.01 px median / 19.35 px p95) and refuted the resolution hypothesis: the
+  limit is the tray's low-contrast outer rim plus 68 training frames, not the
+  object's pixel size. The control target therefore stays seg mask + known-
+  rectangle edge fit; keypoints remain a coarse seed/tracker. No camera, arm
+  or DDS was used; every number is offline and no hardware validation is
+  claimed.
+
+- Wrist long-axis vote and live extrinsic (2026-12-02): the wrist yaw is now
+  voted from the straight visible tray edges on the cell plane, with the
+  frame-border run excluded (a cropped close view previously let the border
+  dominate) and the 90 deg ambiguity resolved by the known 86 mm width or by
+  the top view's yaw. A visible band shorter than the width no longer flips
+  the wrist yaw by 90 deg. The top candidate selection takes an optional
+  cell-frame position prior (last fused target, else the wrist view), so a
+  same-sized white connector/cable cannot win on the nominal footprint alone.
+  `scripts/live_fused_target.py --state-every N` re-reads the measured joints
+  every N frames and recomputes the eye-in-hand wrist pose, so the fusion
+  tracks a moving arm instead of freezing the extrinsic at startup; a stale
+  gateway state is rejected. 16 servo/2 live-script tests; full suite 278
+  passed, 2 skipped; repo gate green. No contract change.
+
+- Live servo stream hardening (2026-12-02): `live_fused_target.py`
+  **Fixed**: a wrist plane-rect outlier can flip the yaw by ~90 deg or move the
+  position by tens of mm, so `--max-target-jump-mm` / `--max-target-yaw-jump-deg`
+  (long-axis yaw mod 180) drop the frame and keep the last accepted target; a
+  SIGTERM handler unwinds through `finally`, starts the pipelines inside the
+  `try` and stops each pipeline defensively, because a SIGTERM previously left
+  the UVC interface wedged until a physical replug. Add
+  `scripts/reset_orbbec_usb.sh`, which toggles each Orbbec device's `authorized`
+  flag to force USB re-enumeration (root; fallback after SIGKILL/power loss).
+  Camera-only; no motion.
+
 - Clock quality registry (2026-12-02): `jcheng_perception_core/clock_quality.py`
   adds the three clock domains (robot / external-affine / receipt-only), the
   four timestamp quality levels (unknown / receipt-estimated / affine-mapped /

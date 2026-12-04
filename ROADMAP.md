@@ -1,6 +1,6 @@
 # jcheng-perception roadmap
 
-> Status: **v0.1.0** as of 2026-12-01. Synthetic, Pi 5, wrist-data-path,
+> Status: **v0.2.0 release candidate** as of 2026-12-03. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
 > dual-view tag run are verified; the supported host/GPU/CI path is Jazzy and
 > the legacy Pi 5 edge is frozen on its Humble vendor container. The fixed PiPER X cell frame, TCP, top-camera
@@ -8,9 +8,29 @@
 > and the planar cell-target solver passes its move check. The top Gemini 335L
 > depth target (2026-12-01) is verified offline and live at 2 Hz, with board
 > and box repeatability recorded; the translucent reagent tray is not
-> measurable in the depth band. The SAM3 + Qwen advisor client and the
-> domain-42 uplink relay are offline/local-only and not deployed. Repeatable
-> dual-view, multi-pose accuracy and motion integration are not verified.
+> measurable in the depth band. The 2026-12-02 dual-camera servo producer is
+> camera-only and **Partially verified**: the live top-only shadow runs (static
+> 5 Hz and a 30 s 10 Hz moving target) pass, but the fused top+wrist path has
+> not run on hardware and the wrist raw depth scale is Unverified. The tracker,
+> the offline tray-corner benchmark (negative for keypoints), the D18 hand-eye
+> gate and the R5 clock-quality registry are offline. The SAM3 + Qwen advisor
+> client and the domain-42 uplink relay are offline/local-only and not
+> deployed. On 2026-12-03 the wrist depth path was audited and fixed (corner
+> sampling, undistorted-corner fallback), the tray depth path now fits an inset
+> top plane instead of gating on corner heights, and a view without a usable
+> depth plane is rejected instead of falling back to a biased rectangle. A
+> three-pose re-capture with the depth path active still measured 59-69 mm,
+> larger than the 52.6 mm fallback, and the residual follows the pose, so the
+> j4 58-74 deg kinematic gap is the next lead; the 16-pose kinematic package
+> (board spread 4.31 mm, leave-one-out 4.82 mm) does not yet meet the P3 15 mm
+> two-view bound. The operator camera preview was retired (the producer is the
+> only camera owner; MJPG -> RGB -> YUYV colour fallback). The K27 bottle-brand
+> detector is a documentation/config profile only under ADR 0005: Ultralytics
+> YOLO-World is **AGPL-3.0**, the detector is optional and non-default, no
+> weights or reference images are in git, the `1015` dataset is internal-only,
+> and legal sign-off is required before runtime use. Top-primary stands and the
+> wrist metric stays Unverified. Repeatable dual-view, multi-pose accuracy and
+> motion integration are not verified.
 
 ## Current state
 
@@ -43,6 +63,16 @@
 | Depth target ROS node | Live on the Orin (2026-12-01): 2.0 Hz, 20 frames, 0.40 deg yaw std, 1661-byte payload on `/perception/cell_target` (domain 42) | `scripts/depth_target_node.py`; `evidence/depth_target_node_20261201/`; `deploy/orin/` |
 | Translucent reagent-tray depth | **Limitation** (2026-12-01): the tray top is transparent in the depth band and the SDK returns the internal compartment grid; the MVE size gate rejects the depth payload and uses the colour known-rectangle path | `docs/DEPTH_TARGET.md`; system `deploy/piper-cell/evidence/20261201_depth_target_dry_run/` |
 | Seated-tray place-slot measurement | Partially verified (2026-12-01): slot `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; one seated image; the empty fixture was unchanged at the pixel level ~45 min later | `scripts/slot_target.py`; `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/` |
+| Dual-camera servo target producer | Partially verified, camera-only (2026-12-02): top/wrist fusion, cell-frame observations, cross-view gate and live extrinsic; top-only live runs; the fused wrist view has not run on hardware | `config/servo_fusion.yaml`; `jcheng_perception_core/servo_observation.py`; `scripts/live_fused_target.py`; `docs/SERVO_TARGET.md`; `evidence/servo_fusion_20261202/` |
+| Servo target hardening | Complete, offline + camera-only live (2026-12-02): mask band, footprint contour selection, 0.1 mm wrist depth scale, corner-plane rejection, yaw mod pi on the cell plane, jump gates, SIGTERM camera cleanup | `evidence/servo_fusion_20261202/`; `scripts/reset_orbbec_usb.sh` |
+| Servo pose tracker | Complete, offline + shadow live (2026-12-02): constant-velocity Kalman over `[x,y,yaw,vx,vy,omega]`; valid targets 61/81 → 75/81; one static 5 Hz and one moving 10 Hz shadow run; no closed-loop use | `jcheng_perception_core/servo_tracker.py`; `docs/SERVO_TRACKER.md`; `evidence/servo_shadow_20261202/` |
+| Wrist depth audit and tray-plane fix | Complete, offline + camera-only L5 (2026-12-03): corner-sample and undistorted-fallback defects fixed; 7x7 inset tray-top plane fit; no usable plane rejects the view. Re-capture is a **negative** result (59-69 mm, pose-dependent) | `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`; `evidence/two_view_20261203/` |
+| Wrist kinematic package, j4 working band | Partial (2026-12-03): 16 board poses (six at j4 65-89, three at j4 57-62 via a second placement), board spread 4.31 mm / LOO 4.82 mm; `--board-base` anchoring; j4 55-56 deg extrapolated; P3 two-view re-test still fails | `config/wrist_kinematics_piper_x.yaml`; `docs/KINEMATIC_CALIBRATION.md`; `evidence/kinematic_20261203/` |
+| Operator camera preview retirement | Complete, offline (2026-12-03): independent preview service removed; producer is the only camera owner; `--preview-jpeg` taps; MJPG -> RGB -> YUYV fallback | `CHANGELOG.md`; producer tests |
+| K27 bottle-brand detector | Documented only, non-default (2026-12-03): YOLO-World + DINOv2/HSV profile, parameters, weaknesses and dataset rights; **AGPL-3.0**, no weights/reference images in git, internal-only `1015`, legal sign-off before runtime | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
+| Offline tray-corner benchmark | Complete, offline (2026-12-02): 90-frame labelled benchmark; keypoint models 4.6-5.0 px median (P1 not met); seg + known-rectangle edge fit stays the pose source | `scripts/eval_track.py`; `evidence/eval_track_20261202/` |
+| D18 hand-eye qualification gate | Complete, offline (2026-12-02): a `valid`/`deployable` claim needs a qualified record and evidence receipt | `docs/HANDEYE-QUALIFICATION.md`; `tests/test_handeye_qualification.py` |
+| R5 clock-domain and timestamp-quality registry | Complete, offline (2026-12-02): three clock domains, four quality levels, affine mapping and fail-closed budget checks | `jcheng_perception_core/clock_quality.py`; `docs/TIME_QUALITY.md` |
 | Domain-42 uplink relay (camera copy) | Complete, local Jazzy only (2026-11-30) | `docs/RELAY.md`; 7 config + 3 two-context tests; real Pi/laptop topology Unverified |
 | Motion integration through `jcheng-system` | Not started | — |
 | Ore scene understanding S0 (research/architecture/interface) | Complete (2026-11-26) | `docs/ORE_SCENE_*.md`, `docs/SCENE_REPRESENTATION.md` |
@@ -84,6 +114,17 @@
    a contracted `CellTarget` message (the JSON transport is temporary), keep the
    colour fallback, and validate the node on the real cell before an MVE uses it
    without an operator.
+6. **Exercise the fused top+wrist servo path on hardware.** The 2026-12-02
+   producer is camera-only and the wrist view was rejected with the arm parked
+   at zero; the 10 Hz moving shadow is top-only. Re-verify the wrist raw depth
+   scale on the cell plane (still Unverified), run the fused view over the same
+   tray, and record a moving-target run with `--debug-dir` so object identity is
+   evidenced. The system-side fused SERVO run (100/100 at 5 Hz, one run) is
+   already recorded but is not a perception accuracy claim.
+7. **Decide the tracker's control role.** The tracker raises valid targets to
+   75/81 offline and passed the shadow runs, but it has not driven a closed
+   loop and prediction only wins on a constant-velocity simulation; keep the
+   `source_age_s <= 0.25` gate and do not promote it past advisory shadow.
 
 ## Ore scene understanding track
 

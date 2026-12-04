@@ -25,6 +25,8 @@ from .weighting import fuse_observations
 
 SERVO_TARGET_SCHEMA = "jcheng.perception.servo_target.v1"
 TRAY_LABEL = "tray"
+TRAY_LENGTH_M = 0.128
+TRAY_WIDTH_M = 0.086
 
 
 class ServoObservationError(RuntimeError):
@@ -41,6 +43,19 @@ def yaw_from_quaternion(quaternion) -> float:
     """Return the yaw of a quaternion ``(x, y, z, w)``."""
     x, y, z, w = np.asarray(quaternion, dtype=np.float64).reshape(4)
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def align_long_axis(yaw_rad: float, hint_rad: float) -> float:
+    """Return the rectangle axis closest to ``hint_rad``.
+
+    A rectangular tray's yaw is defined modulo pi, while the edge vote is
+    defined modulo 90 deg. Pick the candidate 90 deg away when it is the
+    closer axis.
+    """
+    yaw = float(yaw_rad)
+    difference = abs(((yaw - float(hint_rad) + math.pi / 2.0) % math.pi)
+                     - math.pi / 2.0)
+    return yaw + math.pi / 2.0 if difference > math.pi / 4.0 else yaw
 
 
 def make_observation(
@@ -142,17 +157,44 @@ def _rect_pose_from_plane(contour, homography_inverse, *, min_side_m=0.05,
     return center, yaw, (long_side, short_side)
 
 
+def _border_segment(start, end, image_shape, margin_px):
+    """True when both endpoints of a run lie on the image border.
+
+    A close wrist view crops the tray at the frame edge. The contour then runs
+    along the border, and that run is not a tray edge: it must not vote.
+    """
+    height, width = image_shape[:2]
+    margin = float(margin_px)
+
+    def _on_border(point):
+        x, y = float(point[0]), float(point[1])
+        return (x <= margin or y <= margin
+                or x >= width - 1.0 - margin
+                or y >= height - 1.0 - margin)
+
+    return _on_border(start) and _on_border(end)
+
+
 def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
                    min_segment_m=0.04, min_support_m=0.08,
-                   max_deviation_deg=10.0):
+                   max_deviation_deg=10.0, image_shape=None,
+                   border_margin_px=2.0, known_width_m=None,
+                   long_axis_hint_rad=None):
     """Estimate the tray's long-axis yaw from the visible partial contour.
 
     The min-area rectangle of a footprint whose far side is hidden by the
     gripper (or extended by a side-wall sliver) rotates towards the visible
     wedge. The tray's straight runs still fix the axis modulo 90 degrees; the
-    longer cell-plane extent selects the long side. Raises
-    :class:`ServoObservationError` when the visible edges are too short or do
-    not agree on one axis.
+    longer cell-plane extent selects the long side.
+
+    A cropped wrist view adds two problems: the contour runs along the image
+    border (excluded via ``image_shape``/``border_margin_px``), and a visible
+    band can be shorter than the 86 mm width, so "longer extent wins" would
+    pick the short axis. ``known_width_m`` resolves that by keeping the axis
+    whose perpendicular extent matches the tray width, and
+    ``long_axis_hint_rad`` (e.g. the top view's yaw) resolves a remaining
+    90 degree ambiguity directly. Raises :class:`ServoObservationError` when
+    the visible edges are too short or do not agree on one axis.
     """
     import cv2
 
@@ -165,25 +207,56 @@ def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
     for index in range(len(plane)):
         delta = plane[(index + 1) % len(plane)] - plane[index]
         length = float(np.linalg.norm(delta))
-        if length >= min_segment_m:
-            segments.append((length, math.atan2(delta[1], delta[0])))
+        if length < min_segment_m:
+            continue
+        if (image_shape is not None and border_margin_px > 0
+                and _border_segment(polygon[index],
+                                    polygon[(index + 1) % len(polygon)],
+                                    image_shape, border_margin_px)):
+            continue
+        segments.append((length, math.atan2(delta[1], delta[0])))
     if len(segments) < 2:
         raise ServoObservationError("too few straight tray edges")
     # Every rectangle edge is parallel to one of the two axes, so directions
     # vote with four-fold symmetry; the longer runs dominate.
-    weight = sum(length * length for length, _ in segments)
     cosine = sum(length * length * math.cos(4.0 * angle)
                  for length, angle in segments)
     sine = sum(length * length * math.sin(4.0 * angle)
                for length, angle in segments)
     axis = math.atan2(sine, cosine) / 4.0
     points = contour.reshape(-1, 2).astype(np.float64)
+    if image_shape is not None and border_margin_px > 0:
+        # The border run also inflates the extent comparison; drop its points
+        # from the plane cloud (the tray's cut ends stay within a pixel).
+        height, width = image_shape[:2]
+        margin = float(border_margin_px)
+        keep = ((points[:, 0] > margin) & (points[:, 0] < width - 1.0 - margin)
+                & (points[:, 1] > margin)
+                & (points[:, 1] < height - 1.0 - margin))
+        if np.count_nonzero(keep) >= 4:
+            points = points[keep]
     query = np.column_stack(
         [points, np.ones(len(points))]) @ homography_inverse.T
     cell = query[:, :2] / query[:, 2:3]
     along = cell @ np.array([math.cos(axis), math.sin(axis)])
     across = cell @ np.array([-math.sin(axis), math.cos(axis)])
-    if across.max() - across.min() > along.max() - along.min():
+    along_extent = float(along.max() - along.min())
+    across_extent = float(across.max() - across.min())
+    if long_axis_hint_rad is not None:
+        axis = align_long_axis(axis, long_axis_hint_rad)
+    elif known_width_m is not None:
+        # The pair of visible long sides is one tray width apart. A visible
+        # band shorter than the width makes the plain extent comparison flip
+        # the axis, so compare both candidates against the known width.
+        width = float(known_width_m)
+        if along_extent >= 0.9 * TRAY_LENGTH_M:
+            pass
+        elif across_extent >= 0.9 * TRAY_LENGTH_M:
+            axis += math.pi / 2.0
+        elif (abs(along_extent - width) + 0.005
+                < abs(across_extent - width)):
+            axis += math.pi / 2.0
+    elif across_extent > along_extent:
         axis += math.pi / 2.0
     axis = (axis + math.pi / 2.0) % math.pi - math.pi / 2.0
     limit = math.radians(max_deviation_deg)
@@ -197,6 +270,49 @@ def _tray_axis_yaw(contour, homography_inverse, *, epsilon_px=2.0,
     return axis
 
 
+def _top_candidate(image, homography, roi_cell, prior):
+    """Return ``(best, last_error)`` for one ROI window.
+
+    ``best`` is ``(score, centre, yaw, contour)`` or ``None``. ``prior`` is an
+    optional cell-frame ``(x, y)``; it crops the window to the tray's reach so
+    a touching white cable cannot merge the footprint.
+    """
+    import cv2
+
+    inverse = np.linalg.inv(homography)
+    x0, y0, x1, y1 = roi_cell
+    if prior is not None:
+        x0 = max(x0, float(prior[0]) - 0.09)
+        x1 = min(x1, float(prior[0]) + 0.09)
+        y0 = max(y0, float(prior[1]) - 0.09)
+        y1 = min(y1, float(prior[1]) + 0.09)
+    if x1 <= x0 or y1 <= y0:
+        return None, ServoObservationError("empty prior window")
+    window = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    query = np.column_stack([window, np.ones(4)]) @ homography.T
+    pixels = query[:, :2] / query[:, 2:3]
+    roi_mask = np.zeros(image.shape[:2], np.uint8)
+    cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
+    best = None
+    last_error = None
+    try:
+        candidates = _tray_contours(image, roi_mask)
+    except ServoObservationError as error:
+        return None, error
+    for candidate in candidates:
+        try:
+            center, yaw, sides = _rect_pose_from_plane(candidate, inverse)
+        except ServoObservationError as error:
+            last_error = error
+            continue
+        score = abs(sides[0] - TRAY_LENGTH_M) + abs(sides[1] - TRAY_WIDTH_M)
+        if prior is not None:
+            score += float(np.linalg.norm(center - prior))
+        if best is None or score < best[0]:
+            best = (score, center, yaw, candidate)
+    return best, last_error
+
+
 def top_observation(
     color,
     *,
@@ -207,12 +323,17 @@ def top_observation(
     camera_id: str = "top_335l",
     capture_ns: int = 0,
     roi_cell=(0.05, -0.15, 0.45, 0.15),
+    position_prior=None,
 ) -> TargetObservation:
     """Measure the tray top face in the cell frame from the top colour frame.
 
     The target is the flat tray top at ``height_m``; the top view is the coarse
     producer, so its covariance is wider than the wrist's. ``roi_cell`` is the
     cell working window (x0, y0, x1, y1) that excludes the background/floor.
+    ``position_prior`` is an optional cell-frame (x, y) hint: a same-sized
+    white connector or cable can score better on the nominal footprint alone,
+    so the candidate nearest the hint (the wrist view or the last target) wins
+    and the mask window is cropped to the tray's reach around that hint.
     """
     import cv2
 
@@ -223,24 +344,16 @@ def top_observation(
     homography = projection_homography(
         np.asarray(camera_matrix, dtype=np.float64),
         np.asarray(cell_from_camera, dtype=np.float64), float(height_m))
-    x0, y0, x1, y1 = roi_cell
-    window = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
-    query = np.column_stack([window, np.ones(4)]) @ homography.T
-    pixels = query[:, :2] / query[:, 2:3]
-    roi_mask = np.zeros(image.shape[:2], np.uint8)
-    cv2.fillPoly(roi_mask, [pixels.astype(np.int32)], 255)
-    best = None
-    last_error = None
-    for candidate in _tray_contours(image, roi_mask):
-        try:
-            center, yaw, sides = _rect_pose_from_plane(
-                candidate, np.linalg.inv(homography))
-        except ServoObservationError as error:
-            last_error = error
-            continue
-        score = abs(sides[0] - 0.128) + abs(sides[1] - 0.086)
-        if best is None or score < best[0]:
-            best = (score, center, yaw, candidate)
+    # A white cable/connector touching the tray merges into one contour and
+    # can push it past the 200 mm footprint window, so the prior crops the
+    # window to the tray's reach. A stale prior must not starve the detector:
+    # when it is more than the crop radius away (a re-placed or fast-moved
+    # tray) the full working window is retried.
+    prior = (None if position_prior is None else
+             np.asarray(position_prior, dtype=np.float64).reshape(-1)[:2])
+    best, last_error = _top_candidate(image, homography, roi_cell, prior)
+    if best is None and prior is not None:
+        best, last_error = _top_candidate(image, homography, roi_cell, None)
     if best is None:
         raise ServoObservationError(
             "no plausible top tray footprint ({})".format(last_error))
@@ -250,7 +363,9 @@ def top_observation(
     # follow their long axis instead (modulo 90 deg, longer extent wins).
     orientation_sigma = 0.15
     try:
-        axis_yaw = _tray_axis_yaw(contour, np.linalg.inv(homography))
+        axis_yaw = _tray_axis_yaw(
+            contour, np.linalg.inv(homography), image_shape=image.shape,
+            known_width_m=TRAY_WIDTH_M)
         deviation = abs(((axis_yaw - yaw + math.pi / 2.0) % math.pi)
                         - math.pi / 2.0)
         if deviation <= math.radians(30.0):
@@ -275,6 +390,48 @@ def top_observation(
     )
 
 
+def _inset_grid(pixels, steps: int, inset: float = 0.06):
+    """Yield an inset ``steps x steps`` grid of an undistorted corner quad."""
+    corners = np.asarray(pixels, dtype=np.float64).reshape(4, 2)
+    span = 1.0 - 2.0 * inset
+    for i in range(steps):
+        u = inset + span * i / (steps - 1)
+        for j in range(steps):
+            v = inset + span * j / (steps - 1)
+            yield ((1 - u) * (1 - v) * corners[0] + u * (1 - v) * corners[1]
+                   + u * v * corners[2] + (1 - u) * v * corners[3])
+
+
+def _sample_corner_depth(depth, u, v, depth_scale_m: float) -> float:
+    """Median depth of a 5x5 patch around one corner, or NaN when unusable.
+
+    A corner outside the image is not a measurement. The patch is clamped to
+    the frame explicitly: Python's negative slicing made a corner at y < 0
+    read almost a whole column (``depth[0:-k]``). The Orbbec invalid sentinel
+    (65535) and zeros are dropped, not treated as far-away depth.
+    """
+    height, width = depth.shape[:2]
+    x = int(round(u))
+    y = int(round(v))
+    if not (0 <= x < width and 0 <= y < height):
+        return float('nan')
+    patch = depth[max(0, y - 2):min(height, y + 3),
+                  max(0, x - 2):min(width, x + 3)]
+    valid = patch[np.isfinite(patch) & (patch > 0) & (patch < 65535)]
+    if valid.size == 0:
+        return float('nan')
+    return float(np.median(valid)) * float(depth_scale_m)
+
+
+def _plane_corners(points, homography_inverse) -> np.ndarray:
+    """Back-project undistorted pixel corners onto the ``height_m`` plane."""
+    query = np.column_stack(
+        [np.asarray(points, dtype=np.float64),
+         np.ones(len(points))]) @ np.asarray(
+             homography_inverse, dtype=np.float64).T
+    return query[:, :2] / query[:, 2:3]
+
+
 def wrist_observation(
     color,
     depth,
@@ -288,6 +445,7 @@ def wrist_observation(
     capture_ns: int = 0,
     min_depth_m: float = 0.08,
     max_depth_m: float = 0.60,
+    long_axis_hint_rad=None,
 ) -> TargetObservation:
     """Measure the tray top face from the wrist colour+depth frame.
 
@@ -296,7 +454,9 @@ def wrist_observation(
     homography at ``height_m`` is used as a fallback and the covariance is
     widened. The rectangle yaw itself is fitted on the cell plane, where the
     pixel-space rect cannot confuse the 128 mm length with the 86 mm width.
-    The camera pose must already be the live ``T_cell_cam`` from FK + hand-eye.
+    ``long_axis_hint_rad`` (the top view's yaw) resolves the 90 degree
+    ambiguity of a cropped close view. The camera pose must already be the
+    live ``T_cell_cam`` from FK + hand-eye.
     """
     import cv2
 
@@ -316,57 +476,77 @@ def wrist_observation(
     scaled = np.column_stack([points, np.ones(len(points))]) @ matrix.T
     pixels = scaled[:, :2]
 
-    heights = []
-    for u, v in pixels:
-        x = int(round(u))
-        y = int(round(v))
-        patch = depth[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
-        valid = patch[np.isfinite(patch) & (patch > 0)]
-        heights.append(float(np.median(valid)) * depth_scale_m
-                       if valid.size else float('nan'))
-    valid_count = sum(1 for value in heights if math.isfinite(value))
-    fallback = valid_count < 3
+    transform = np.asarray(cell_from_camera, dtype=np.float64)
+    height = float(height_m)
+
+    def _cell_point(u, v, z):
+        cam = np.array([(u - matrix[0, 2]) * z / matrix[0, 0],
+                        (v - matrix[1, 2]) * z / matrix[1, 1], z])
+        return transform[:3, :3] @ cam + transform[:3, 3]
+
+    # A reagent tray is a grid: a corner sample can land on a cell floor or a
+    # wall while the geometry needs the tray-top plane. Sample a symmetric
+    # inset grid inside the rectangle, keep the points that agree with the
+    # tray-top height and fit that plane; the min-area-rect corners are then
+    # projected onto it along their rays. Only when too few samples agree
+    # (gripper or a hole dominating the view) does the monocular homography
+    # fallback run.
+    samples = []
+    for u, v in _inset_grid(pixels, 7, inset=0.06):
+        z = _sample_corner_depth(depth, u, v, depth_scale_m)
+        if math.isfinite(z):
+            samples.append((u, v, z, _cell_point(u, v, z)))
+    inliers = [sample for sample in samples
+               if abs(sample[3][2] - height) <= 0.03]
+    plane = None
+    if len(inliers) >= 8:
+        design = np.array([[sample[3][0], sample[3][1], 1.0]
+                           for sample in inliers])
+        try:
+            coeffs, *_ = np.linalg.lstsq(
+                design, np.array([sample[3][2] for sample in inliers]),
+                rcond=None)
+        except np.linalg.LinAlgError:
+            coeffs = None
+        if coeffs is not None and abs(float(coeffs[2]) - height) <= 0.05:
+            plane = coeffs
+    fallback = plane is None
+    cell = None
     if not fallback:
-        # Replace missing corners with the mean valid depth.
-        filled = [value if math.isfinite(value)
-                  else float(np.nanmean(heights)) for value in heights]
-        camera_points = []
-        for (u, v), z in zip(pixels, filled):
-            camera_points.append([
-                (u - matrix[0, 2]) * z / matrix[0, 0],
-                (v - matrix[1, 2]) * z / matrix[1, 1],
-                z,
-            ])
-        camera_points = np.asarray(camera_points, dtype=np.float64)
-        transform = np.asarray(cell_from_camera, dtype=np.float64)
-        cell = (camera_points @ transform[:3, :3].T) + transform[:3, 3]
-        # A corner can land on the gripper jaws (closer than the tray) while
-        # still returning valid depth; the four heights must agree with the
-        # known tray-top plane, else the plane homography is used instead.
-        if (float(np.max(cell[:, 2]) - np.min(cell[:, 2])) > 0.02
-                or abs(float(np.mean(cell[:, 2])) - float(height_m)) > 0.02):
+        camera = transform[:3, 3]
+        cells = []
+        for u, v in pixels:
+            ray = transform[:3, :3] @ np.array([
+                (u - matrix[0, 2]) / matrix[0, 0],
+                (v - matrix[1, 2]) / matrix[1, 1], 1.0])
+            a, b, c = plane
+            denominator = ray[2] - a * ray[0] - b * ray[1]
+            if abs(denominator) < 1e-9:
+                cells = None
+                break
+            scale = ((a * camera[0] + b * camera[1] + c - camera[2])
+                     / denominator)
+            if not (0.05 <= scale <= 1.0):
+                cells = None
+                break
+            cells.append(camera + scale * ray)
+        if cells is None:
             fallback = True
+        else:
+            cell = np.asarray(cells, dtype=np.float64)
+            center = cell.mean(axis=0)
+            depth_m = float(np.median([sample[2] for sample in inliers]))
+            sigma_xy = 0.002 + 0.0015 * depth_m
+            sigma_z = 0.002 + 0.01 * depth_m
     if fallback:
-        homography = projection_homography(matrix, np.asarray(
-            cell_from_camera, dtype=np.float64), float(height_m))
-        query = np.column_stack([box, np.ones(4)]) @ np.linalg.inv(
-            homography).T
-        cell = query[:, :2] / query[:, 2:3]
-        center = cell.mean(axis=0)
-        center = np.array([center[0], center[1], float(height_m)])
-        sigma_xy = 0.006
-        sigma_z = 0.006
-        depth_m = float(np.linalg.norm(
-            center - np.asarray(cell_from_camera, dtype=np.float64)[:3, 3]))
-    else:
-        center = cell.mean(axis=0)
-        depth_m = float(np.nanmedian(filled))
-        if not (min_depth_m <= depth_m <= max_depth_m):
-            raise ServoObservationError(
-                "wrist depth {:.3f} m is outside {:.2f}..{:.2f} m".format(
-                    depth_m, min_depth_m, max_depth_m))
-        sigma_xy = 0.002 + 0.0015 * depth_m
-        sigma_z = 0.002 + 0.01 * depth_m
+        # Fail closed: the monocular homography fallback assumes the visible
+        # rectangle is the whole tray. On an oblique or cropped wrist view that
+        # assumption is what produced the 2026-12-03 tray misses (up to
+        # 166 mm), so a missing depth plane is a rejected view, not a target.
+        raise ServoObservationError(
+            "wrist depth plane unavailable ({} of {} grid samples agree with "
+            "the tray-top height); refusing the monocular rectangle".format(
+                len(inliers), len(samples)))
     sides = [float(np.linalg.norm(cell[index] - cell[(index + 1) % 4]))
              for index in range(4)]
     index = int(np.argmax(sides))
@@ -379,14 +559,29 @@ def wrist_observation(
     # short side can project longer, and per-corner depth can flip which side
     # is longest. Take the yaw from the plane rectangle's long axis instead;
     # the depth path still supplies the fine position.
+    orientation_sigma = 0.03
+    homography = projection_homography(
+        matrix, np.asarray(cell_from_camera, dtype=np.float64),
+        float(height_m))
     try:
-        homography = projection_homography(
-            matrix, np.asarray(cell_from_camera, dtype=np.float64),
-            float(height_m))
         _, plane_yaw, _ = _rect_pose_from_plane(
             contour, np.linalg.inv(homography),
             min_side_m=0.04, max_side_m=0.25)
         yaw = plane_yaw
+    except ServoObservationError:
+        pass
+    # A close wrist view can crop the tray at the image border and leave a
+    # visible band shorter than the 86 mm width; the plane rectangle then
+    # flips by 90 degrees. Vote the straight visible edges on the cell plane
+    # (border runs excluded) and resolve the long axis with the known width
+    # or the top view's yaw.
+    try:
+        yaw = _tray_axis_yaw(
+            contour, np.linalg.inv(homography), image_shape=color.shape,
+            known_width_m=TRAY_WIDTH_M,
+            long_axis_hint_rad=long_axis_hint_rad,
+            min_segment_m=0.03, min_support_m=0.06)
+        orientation_sigma = 0.02
     except ServoObservationError:
         pass
     position = np.array([center[0], center[1], center[2]])
@@ -411,10 +606,10 @@ def wrist_observation(
         sigma_z_m=sigma_z,
         capture_ns=capture_ns,
         frame_id_camera="wrist_camera_color_optical_frame",
-        detection_score=0.6 if fallback else 0.9,
+        detection_score=0.9,
         depth_m=depth_m,
-        occlusion_ratio=0.0 if not fallback else 0.4,
-        orientation_sigma_rad=0.03,
+        occlusion_ratio=0.0,
+        orientation_sigma_rad=orientation_sigma,
     )
 
 

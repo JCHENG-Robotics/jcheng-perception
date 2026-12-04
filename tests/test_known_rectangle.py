@@ -345,3 +345,68 @@ def test_search_cli_without_a_seed():
     assert payload['center_m'][:2] == pytest.approx(
         EXPECTED_CENTER[:2], abs=0.005)
     assert payload['yaw_deg'] == pytest.approx(EXPECTED_YAW_DEG, abs=3.0)
+
+
+def _reference_sample_edge(image, start, end, normal, search_px, samples):
+    """The pre-vectorisation loop, kept here as an equivalence oracle."""
+    from jcheng_perception_core.known_rectangle import _bilinear
+
+    start = np.asarray(start, dtype=np.float64)
+    end = np.asarray(end, dtype=np.float64)
+    direction = end - start
+    length = float(np.linalg.norm(direction))
+    direction /= length
+    normal = np.asarray(normal, dtype=np.float64)
+    normal /= float(np.linalg.norm(normal))
+    offsets = np.arange(-int(search_px), int(search_px) + 1, dtype=np.float64)
+    pixels = []
+    gradients = []
+    for fraction in np.linspace(0.08, 0.92, int(samples)):
+        base = start + direction * (fraction * length)
+        coordinates = base + np.outer(offsets, normal)
+        values = np.array([_bilinear(image, x, y) for x, y in coordinates])
+        if not np.any(np.isfinite(values)):
+            continue
+        gradient = np.gradient(values)
+        gradient[~np.isfinite(gradient)] = 0.0
+        index = int(np.argmax(np.abs(gradient)))
+        if index == 0 or index == len(gradient) - 1:
+            continue
+        pixels.append(coordinates[index])
+        gradients.append(float(gradient[index]))
+    return np.array(pixels), np.array(gradients)
+
+
+def test_bilinear_grid_matches_the_scalar_sampler():
+    from jcheng_perception_core.known_rectangle import (
+        _bilinear,
+        _bilinear_grid,
+    )
+
+    rng = np.random.default_rng(7)
+    image = rng.random((37, 53))
+    xs = rng.uniform(-3.0, 56.0, 400)
+    ys = rng.uniform(-3.0, 40.0, 400)
+    expected = np.array([_bilinear(image, x, y) for x, y in zip(xs, ys)])
+    actual = _bilinear_grid(image, xs, ys)
+    assert np.array_equal(np.isnan(expected), np.isnan(actual))
+    finite = np.isfinite(expected)
+    assert np.allclose(actual[finite], expected[finite], rtol=0.0, atol=1e-12)
+
+
+def test_vectorised_sample_edge_matches_the_loop():
+    from jcheng_perception_core.known_rectangle import _sample_edge
+
+    rng = np.random.default_rng(11)
+    image = np.zeros((240, 320))
+    image[:, :160] = 1.0
+    image += rng.normal(0.0, 0.01, image.shape)
+    for start, end, normal in (
+            ((120.0, 20.0), (200.0, 20.0), (0.0, 1.0)),
+            ((40.0, 30.0), (40.0, 200.0), (1.0, 0.0)),
+            ((300.0, 40.0), (300.0, 210.0), (-1.0, 0.0))):
+        expected_pixels, expected_gradients = _reference_sample_edge(
+            image, start, end, normal, 12, 40)
+        pixels, gradients = _sample_edge(image, start, end, normal, 12, 40)
+        assert np.allclose(pixels, expected_pixels, rtol=0.0, atol=1e-9)
+        assert np.allclose(gradients, expected_gradients, rtol=0.0, atol=1e-9)

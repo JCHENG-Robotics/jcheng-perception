@@ -1,0 +1,63 @@
+{
+  "coasted": 11,
+  "created": "2026-12-02",
+  "first_wrong_object_frames": 3,
+  "fusion_rejected": 11,
+  "interval_s": {
+    "max": 1.101309,
+    "median": 0.100119,
+    "n": 39,
+    "p95": 0.100119
+  },
+  "limits": [
+    "static tray; no moving target in this run",
+    "the first 3 measured frames locked onto a different bright object at x=0.37 before the wrist prior settled",
+    "11 frames coasted (fusion rejected: views disagreed or the wrist footprint was partial)",
+    "hand-guided pose is not the exact calibrated servo pose (j2 81, j3 -52 vs 105/-80)",
+    "no arm motion was commanded in this run; the arm was hand-guided in teach"
+  ],
+  "measured": 40,
+  "pose_deg": [
+    6.7,
+    81.2,
+    -52.2,
+    65.2,
+    4.5,
+    4.5
+  ],
+  "prediction_mm_settled": {
+    "max": 0.05198306297112746,
+    "median": 0.0036281987235657,
+    "n": 36,
+    "p95": 0.01616534217206287
+  },
+  "records": 51,
+  "session": "camera-only fused top+wrist shadow, 10 Hz, hand-guided arm pose",
+  "speed_mps_settled": {
+    "max": 0.10635324128483471,
+    "median": 0.014680244460315406,
+    "n": 36,
+    "p95": 0.06679857257927525
+  },
+  "steady_frames": 37,
+  "steady_x_m": {
+    "max": 0.2152242486773938,
+    "median": 0.2125216782492486,
+    "n": 37,
+    "p95": 0.21483317093014437
+  },
+  "steady_y_m": {
+    "max": 0.1275335639760073,
+    "median": 0.12067846903098861,
+    "n": 37,
+    "p95": 0.1227430586963181
+  },
+  "steady_yaw_deg": {
+    "max": 4.1476230540454475,
+    "median": -0.9224781280287461,
+    "n": 37,
+    "p95": 0.6520674504167095
+  },
+  "valid": 48,
+  "weights": "top_335l 0.30 / wrist_305 0.70 on fused frames; top-only fallback when the wrist footprint was partial"
+}
