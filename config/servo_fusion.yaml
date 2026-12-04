@@ -60,7 +60,11 @@ cameras:
     optical_frame: wrist_camera_color_optical_frame
     uplink_topic: /perception/uplink/wrist_305/image_compressed
     detection_topic: /perception/detections/wrist_305
-    depth_scale: 0.0001
+    # 2026-12-04: measured against board PnP at five poses (0.42-0.45 m),
+    # depth/PnP = 1.207 +/- 0.010, so the SDK-reported 0.0001 unit is
+    # 17-20 % too large. Evidence
+    # evidence/kinematic_20261203/anchor_20261203/README.md.
+    depth_scale: 0.000083
     max_detection_age_ms: 250.0
     pixel_sigma_px: 1.5
     depth_noise_quadratic: 0.005
