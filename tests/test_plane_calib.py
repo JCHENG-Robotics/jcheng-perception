@@ -7,6 +7,7 @@ from jcheng_perception_core.plane_calib import (
     PlaneCalibError,
     fit_plane_correction,
     recommend,
+    tray_center_from_edge_touches,
 )
 
 
@@ -142,3 +143,37 @@ def test_apply_round_trips_the_translation():
     truth = _truth(raw, offset=(0.027, 0.0))
     fit = fit_plane_correction(raw, truth).fits['translation']
     assert fit.apply(raw) == pytest.approx(truth)
+
+
+def _tray_edges(centre, yaw_deg, length=0.128, width=0.086):
+    """Return one point on the detector's far edge and one on the right edge."""
+    yaw = np.radians(yaw_deg)
+    u = np.array([np.cos(yaw), np.sin(yaw)])
+    v = np.array([-np.sin(yaw), np.cos(yaw)])
+    # far edge: c - u*length/2, at an arbitrary position along the edge
+    far = centre - u * length / 2.0 + v * 0.02
+    right = centre + v * width / 2.0 + u * 0.03
+    return far, right
+
+
+def test_edge_touches_recover_the_centre():
+    centre = np.array([0.235, 0.148])
+    far, right = _tray_edges(centre, -2.15)
+    result = tray_center_from_edge_touches(far, right, -2.15)
+    assert result == pytest.approx(centre, abs=1e-9)
+
+
+def test_edge_touches_need_the_right_yaw():
+    centre = np.array([0.235, 0.148])
+    far, right = _tray_edges(centre, -2.15)
+    result = tray_center_from_edge_touches(far, right, -8.0)
+    assert np.linalg.norm(result - centre) > 0.002
+
+
+def test_edge_touches_reject_a_misidentified_edge():
+    centre = np.array([0.235, 0.148])
+    far, _right = _tray_edges(centre, -2.15)
+    wrong = centre + np.array([0.0, 0.20])      # not on the right edge
+    with pytest.raises(PlaneCalibError, match='check which edges'):
+        tray_center_from_edge_touches(
+            far, wrong, -2.15, reference_m=centre)

@@ -274,3 +274,41 @@ def recommend(fits, *, translation_max_mm=3.0, truth_sigma_mm=0.0,
     return 'inconclusive', reasons + [
         'no model explains the points inside the gate; check the truth '
         'points and the seeds']
+
+
+def tray_center_from_edge_touches(
+    far_edge_m, right_edge_m, yaw_deg, *, length_m=0.128, width_m=0.086,
+    reference_m=None, max_offset_m=0.06,
+):
+    """Return the tray top-face centre from two edge touches.
+
+    A touch gives one point on an edge line, so it constrains only the
+    coordinate perpendicular to that edge. Touching the two perpendicular
+    edges the detector uses (the ``-u`` far edge and the ``+v`` right edge,
+    see :mod:`known_rectangle`) gives both coordinates::
+
+        c . u = A . u + length/2      (A on the far edge)
+        c . v = B . v - width/2       (B on the right edge)
+
+    ``reference_m`` is the camera's rough centre; when given, a result more
+    than ``max_offset_m`` away is rejected instead of returned, which catches
+    a mis-identified edge (the wrong side touched) rather than writing a
+    plausible-looking wrong truth.
+    """
+    yaw = np.radians(float(yaw_deg))
+    u = np.array([np.cos(yaw), np.sin(yaw)])
+    v = np.array([-np.sin(yaw), np.cos(yaw)])
+    first = _as_points([far_edge_m])[0]
+    second = _as_points([right_edge_m])[0]
+    along_u = float(first @ u) + float(length_m) / 2.0
+    along_v = float(second @ v) - float(width_m) / 2.0
+    centre = along_u * u + along_v * v
+    if reference_m is not None:
+        reference = _as_points([reference_m])[0]
+        offset = float(np.linalg.norm(centre - reference))
+        if offset > float(max_offset_m):
+            raise PlaneCalibError(
+                'the touch pair gives {:.1f} mm to the camera centre '
+                '({:.2f} mm allowed); check which edges were touched'.format(
+                    offset * 1e3, max_offset_m * 1e3))
+    return centre
