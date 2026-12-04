@@ -42,7 +42,7 @@ target pose for the arm planner.
 > the colour known-rectangle path is used for that tray, and the depth payload
 > is rejected by the MVE size gate. A seated-tray place-slot measurement
 > (`slot_target.py`, `slot_measurement.v1`) records the pocket at
-> `(0.19908, 0.00044)` m, yaw `0.973°`, rim 4.8 mm; the fixture was re-checked
+> `(0.19905, 0.00248)` m, yaw `0.973°`, rim 4.8 mm; the fixture was re-checked
 > empty ~45 min later and had not moved at the pixel level. This is one seated
 > image, partially verified. No arm motion is added.
 > **Dual-camera servo (2026-12-02):** a top Gemini 335L + wrist Gemini 305

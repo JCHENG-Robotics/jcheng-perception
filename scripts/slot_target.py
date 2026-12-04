@@ -197,13 +197,23 @@ def _near_edge_points(gray, bounds, rim_gray, rim_z_inverse):
     return fit_line(near_cell, np.array([1.0, 0.0]))
 
 
-def slot_from_edges(near_point, long_sides, short_sides, *, length, width):
+def slot_from_edges(near_point, long_sides, short_sides, *, length, width,
+                    width_midline=None):
     """Recover the slot centre/yaw from the near, long and far lines.
 
     ``long_sides`` and ``short_sides`` are dicts with ``point`` and
     ``direction`` (both in the cell plane). The near line is the black rim's
     inner edge. The pocket centre is half the known length from the near line
     and at the midpoint of the two long sides.
+
+    ``width_midline`` (optional, cell plane) is a point on the pocket's
+    transverse midline, taken from the seated tray's silhouette.  It matters
+    because the tray is a snug 128 x 86 mm fit: the two long walls are exactly
+    ``width`` apart, so when one fitted side slips onto an inner feature the
+    free midpoint inherits half of that slip.  With ``width_midline`` the
+    transverse centre comes from the (symmetric) silhouette midline and the
+    fitted lines only contribute their direction; the free offsets are still
+    reported, as a fit diagnostic.
     """
     if len(long_sides) != 2:
         raise SlotMeasurementError(
@@ -232,7 +242,16 @@ def slot_from_edges(near_point, long_sides, short_sides, *, length, width):
     offsets = sorted(float(np.dot(side['point'] - near_point, short_dir))
                      for side in long_sides)
     width_measured = abs(offsets[1] - offsets[0])
-    width_center_offset = (offsets[0] + offsets[1]) / 2.0
+    free_center_offset = (offsets[0] + offsets[1]) / 2.0
+    width_pair_bias = 0.0
+    if width_midline is not None:
+        width_center_offset = float(np.dot(
+            np.asarray(width_midline, dtype=np.float64) - near_point, short_dir))
+        width_pair_bias = width_center_offset - free_center_offset
+        width_used = float(width)
+    else:
+        width_center_offset = free_center_offset
+        width_used = width_measured
     far_short = min(short_sides, key=lambda side:
                     float(np.dot(side['point'] - near_point, long_dir)))
     far_offset = float(np.dot(far_short['point'] - near_point, long_dir))
@@ -251,6 +270,8 @@ def slot_from_edges(near_point, long_sides, short_sides, *, length, width):
         'far_short': far_short,
         'length_measured_m': length_measured,
         'width_measured_m': width_measured,
+        'width_used_m': width_used,
+        'width_pair_bias_m': width_pair_bias,
     }
 
 
@@ -351,12 +372,16 @@ def measure_slot(image, *, camera_matrix, distortion, cell_from_camera,
                 near_inliers, near_rms * 1e3))
 
     geometry = slot_from_edges(near_point, longs, shorts,
-                               length=length, width=width)
+                               length=length, width=width,
+                               width_midline=backproject(
+                                   np.asarray([rect[0]], dtype=np.float64),
+                                   h_rim_inv)[0])
     center = geometry['center']
     yaw = geometry['yaw_rad']
     far_short = geometry['far_short']
     length_measured = geometry['length_measured_m']
     width_measured = geometry['width_measured_m']
+    width_pair_bias = geometry['width_pair_bias_m']
 
     if abs(length_measured - length) > max_size_error_m:
         raise SlotMeasurementError(
@@ -368,6 +393,13 @@ def measure_slot(image, *, camera_matrix, distortion, cell_from_camera,
             'measured width {:.1f} mm differs from {:.1f} mm by more than '
             '{:.1f} mm'.format(width_measured * 1e3, width * 1e3,
                                max_size_error_m * 1e3))
+    # The transverse centre now comes from the tray silhouette midline, so a
+    # large disagreement between that midline and the free long-side pair means
+    # at least one long side slipped onto an inner feature: fail closed.
+    if abs(width_pair_bias) > max_size_error_m:
+        raise SlotMeasurementError(
+            'long-side pair is {:+.1f} mm off the tray midline'.format(
+                width_pair_bias * 1e3))
     x_min, x_max, y_min, y_max = limit_roi
     if not (x_min <= center[0] <= x_max and y_min <= center[1] <= y_max):
         raise SlotMeasurementError(
@@ -392,6 +424,8 @@ def measure_slot(image, *, camera_matrix, distortion, cell_from_camera,
         'height_m': float(rim_z),
         'measured_length_mm': float(length_measured * 1e3),
         'measured_width_mm': float(width_measured * 1e3),
+        'width_used_mm': float(width * 1e3),
+        'long_pair_bias_mm': float(width_pair_bias * 1e3),
         'line_fit': {
             'near_rms_mm': near_rms * 1e3,
             'near_max_mm': near_max * 1e3,

@@ -41,6 +41,34 @@ decodes the MJPG stream and records `color.png`, `depth_raw.npy` and
 `meta.json`. The V4L2 `--device` path in `box_target.py` remains for a
 single-camera bench; the cell chain uses `--image` on the SDK capture.
 
+## Correction 2026-12-04 — long-side pair constrained by the known 86 mm
+
+The owner confirmed that the tray and the fixture pocket are the same size
+(128 x 86 mm, differing only in depth), so the two long pocket walls are
+exactly 86 mm apart. The 2026-12-01 free fit measured them **75.2 mm** apart,
+which means at least one long side had slipped onto an inner feature; its
+midpoint inherited half of that slip.
+
+`slot_from_edges` now takes a `width_midline` (the seated tray's silhouette
+centre, back-projected at rim height) for the transverse centre and keeps the
+fitted lines for the direction only. The free offsets are still reported
+(`measured_width_mm`, `long_pair_bias_mm`) and a pair that sits more than
+`--max-size-error` off the tray midline fails closed.
+
+Recorded values after the correction:
+
+| Field | Before | After |
+|---|---|---|
+| centre (cell) | `(0.19908, 0.00044)` | `(0.19905, 0.00248)` |
+| yaw | `0.973 deg` | `0.973 deg` |
+| `measured_width_mm` (free fit) | 75.2 | 75.2 (unchanged, still narrow) |
+| `width_used_mm` | — | 86.0 |
+| `long_pair_bias_mm` | — | -2.04 |
+
+So the transverse centre moved **2.0 mm**; the free fit is still 10.8 mm narrow,
+which is why the pair is treated as suspect rather than trusted. This corrects
+a known bias, it does not make the fit accurate.
+
 ## Method
 
 1. Undistort the colour image with the registered top intrinsics.
@@ -68,7 +96,7 @@ midpoints and the x by the near rim + the 128 mm half-length.
 
 | Quantity | Value |
 |---|---|
-| Slot centre (cell) | **`(0.19908, 0.00044, 0.0048)` m** |
+| Slot centre (cell) | **`(0.19905, 0.00248, 0.0048)` m** |
 | Slot yaw | **`0.973 deg`** |
 | Measured length / width | 126.35 / 75.15 mm |
 | Near rim line | RMS 0.53 mm, max 1.04 mm, 31 inliers |

@@ -10,7 +10,10 @@ recover the slot centre and yaw in the cell frame.
 Status: **Partially verified** (one seated image, one fixture; no
 repeatability). Evidence:
 [`evidence/slot_target_20261201/`](../evidence/slot_target_20261201/README.md).
-The 2026-12-01 result is `(0.19908, 0.00044)` m, yaw `0.973 deg`.
+The 2026-12-01 result, corrected 2026-12-04 (the two long walls are constrained
+to the known 86 mm), is `(0.19905, 0.00248)` m, yaw `0.973 deg`. The free
+long-side pair measures 75.2 mm and sits -2.04 mm off the tray midline, so the
+transverse centre comes from the tray silhouette, not from those two lines.
 
 ## Capture
 
