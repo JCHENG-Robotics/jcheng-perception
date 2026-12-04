@@ -49,3 +49,20 @@ Two separate defects:
 
 The two-view `<= 15 mm` gate is not met. Top-primary stands; the wrist metric
 stays Unverified.
+
+## Residual analysis of the 16-pose set (2026-12-04)
+
+Per-pose residual of the package (`inv(board) @ fk @ handeye @ T_cam_board`)
+over the 16 poses: max **4.31 mm / 0.62 deg**, median 1.6 mm. The largest is
+the j3 -108.2 pose; the j4 sweep (57-85) drifts monotonically from 0.3 mm to
+2.5 mm in x. No residual approaches the ~61 mm absolute discrepancy, and the
+correlation of the residual with each joint is weak (|r| <= 0.77, dominated by
+the dx/j2 pair).
+
+Conclusion: the **relative** model is sound across the covered range, so an
+additional kinematic basis term is not what closes the gap. The 61 mm is an
+absolute-datum disagreement between the wrist chain and the top camera; both
+sides are PnP-calibrated and the tray-slot reference used here was itself
+derived from the top camera, so no internal measurement can decide which one
+is right. An external measurement (tape distance from the base front edge to
+the board centre) is required before either chain is corrected.
