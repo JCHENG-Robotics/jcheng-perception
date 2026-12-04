@@ -128,3 +128,49 @@ point says the model is wrong.
    `shift_target` change; a translation means replacing the offset.
 4. Do not add the y term to `tcp_left` as a "finger offset" until the y bias
    is separated from the jaw geometry with a second grasp pose.
+
+## 7. Second position and why the touch method fails at extended poses
+
+A second position (flat tray on the bare table, camera raw at h = 0.017:
+`(0.2739, 0.1614)` yaw 0.57°) was measured with the same two-touch procedure.
+
+| touch | joints (deg) | URDF FK cell |
+|---|---|---|
+| short edge | 35.42, 102.11, -71.45, 63.62, 0.00, 36.22 | (0.3458, 0.2061, z=0.0225) |
+| adjacent long edge | 37.37, 112.09, -86.14, 65.22, 3.97, 34.13 | (0.3990, 0.2458, z=0.0240) |
+
+Four-candidate resolution (yaw 0.57°) leaves one sensible centre,
+`(0.2818, 0.2016)`, but it is **41 mm** from the camera estimate
+(cf. 15 mm at the slot). The tray did not move: the post-touch frame shows it
+in place (the gripper occludes it, so the detector cannot re-fit).
+
+The distance is a **pose-dependent FK error**, not noise:
+
+- at the slot the touch pose was j2 ≈ 67°, j3 ≈ -36°;
+- here it was j2 ≈ 102–112°, j3 ≈ -71…-86°, i.e. the arm nearly extended;
+- the 2026-12-03 working-range fit needed link-length corrections of
+  -34/-37/-21 mm precisely over this kind of range, so URDF FK cannot be
+  assumed better than several centimetres at the extended end.
+
+Recomputing both positions with the calibrated chain
+(`config/wrist_kinematics_piper_x.yaml`) makes it worse, not better: the slot
+touch would imply a centre 45 mm from the recorded slot. That package is
+documented as a wrist-view-only model whose length corrections "are not
+physical", so it is not a TCP model either.
+
+**Conclusion: hand-guided edge touches + FK are usable near the slot pose
+(~5–15 mm) and unusable at extended poses (~40 mm).** The method cannot
+resolve a 20 mm scale question across the table.
+
+### Recommended truth source for the next attempt
+
+Use the **wrist camera chain** as the independent truth at each position:
+hover the arm over the tray, take a wrist frame, and fit the known rectangle
+through the calibrated wrist chain (held-out error 4.5/2.4/7.0 mm over the
+working range, 2026-12-03). It is independent of the top-camera path (the two
+share only the `cell -> base_link` design translation, good to ~5 mm), and
+the arm pose is chosen by the operator at each hover, so no single pose
+dominates the error.
+
+Touch-based truth should stay as a *check* at one position, not the primary
+source.

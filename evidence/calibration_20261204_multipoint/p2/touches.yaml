@@ -1,0 +1,17 @@
+# Second position, flat tray on the bare table, 2026-12-04.
+# URDF FK with the measured 150 mm fingertip offset (not the deployed tcp_left).
+schema: jcheng.perception.touch_record.v1
+cell: cell_piper_x_20261130
+yaw_deg: 0.57
+camera_raw_m: [0.2739, 0.1614]     # colour detector at h = 0.017, no view_bias
+touches:
+  - id: short_edge
+    joints_deg: [35.42, 102.11, -71.45, 63.62, 0.00, 36.22]
+    cell_m: [0.3458, 0.2061, 0.0225]
+  - id: adjacent_long_edge
+    joints_deg: [37.37, 112.09, -86.14, 65.22, 3.97, 34.13]
+    cell_m: [0.3990, 0.2458, 0.0240]
+result:
+  center_m: [0.2818, 0.2016]
+  camera_delta_mm: 41.0
+  verdict: rejected            # pose-dependent FK error at an extended arm
