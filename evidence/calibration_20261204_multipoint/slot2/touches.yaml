@@ -1,0 +1,21 @@
+# Hand-guided edge touches on the seated tray, 2026-12-04.
+# Joints are bus readings (degrees) taken while the operator held the closed
+# jaws against the tray wall. FK uses the measured 150 mm fingertip offset,
+# NOT the deployed tcp_left (which carries the +7 mm in-jaw offset).
+schema: jcheng.perception.touch_record.v1
+cell: cell_piper_x_20261130
+yaw_deg: 1.0
+tray: {length_m: 0.128, width_m: 0.086, height_m: 0.044}
+touches:
+  - id: far_short_edge
+    joints_deg: [4.58, 67.31, -35.99, 59.12, 3.95, 0.00]
+    cell_m: [0.2578, 0.0034, 0.0282]
+    edge: near            # resolved from the four-candidate check
+  - id: plus_v_long_edge
+    joints_deg: [10.09, 86.71, -53.61, 64.30, -0.46, 9.35]
+    cell_m: [0.3140, 0.0474, 0.0281]
+    edge: plus_v
+result:
+  center_m: [0.1938, 0.0023]
+  candidates_rejected_mm: [122.8, 151.0, 88.1]
+  record_delta_mm: 5.2
