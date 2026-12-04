@@ -174,3 +174,55 @@ dominates the error.
 
 Touch-based truth should stay as a *check* at one position, not the primary
 source.
+
+## 8. Third position resolves cleanly and still cannot be used
+
+Tray flat at cell ≈ (0.31, -0.18) (camera raw `(0.3097, -0.1823)`, yaw 0.39°),
+the quadrant farthest from the ground principal point `(0.2434, 0.0213)` and
+therefore the most discriminating position available.
+
+| touch | joints (deg) | URDF FK cell |
+|---|---|---|
+| short edge | -32.75, 100.96, -69.47, 59.14, 0.48, -32.03 | (0.3623, -0.1989, z=0.0215) |
+| adjacent long edge | -22.79, 106.72, -77.62, 63.12, 1.10, -22.45 | (0.4130, -0.1538, z=0.0212) |
+
+Four candidates: **19.1 mm** (the resolved one), 71.7, 117.5, 136.3 mm from the
+camera estimate — topologically unambiguous, centre `(0.2983, -0.1976)`.
+
+The three positions now disagree with each other:
+
+| point | camera | touch truth | error = truth - camera (mm) |
+|---|---|---|---|
+| slot | (0.2015, -0.0105) | (0.1938, 0.0023) | (-7.7, +12.8) |
+| P3 | (0.3097, -0.1823) | (0.2983, -0.1976) | (-11.4, -15.3) |
+| pick (20.10) | (0.3483, …) | ≈ (0.368, …) | (+20, …) |
+
+- x: the two touch points say the camera is 8-11 mm high over x ∈ [0.20, 0.31],
+  but the pick needed +20 mm at x ≈ 0.35. A translation cannot do both, and a
+  scale fitted to the two touch points is a *shrink* (k ≈ 0.966) that cannot
+  reach the pick either.
+- y: the error flips sign between the two positions (+12.8 / -15.3 mm).
+
+The only explanation that fits all three is **pose-dependent FK error of
+20-40 mm in the touch truth itself**, the same order as the effect. The touch
+method is therefore closed: it gives a usable answer only near the slot pose
+(where it reproduced the recorded slot to 5 mm) and nothing reliable at the
+extended poses needed to span the table.
+
+### What survives
+
+- `view_bias (+27, 0, 0)` is **not supported**: both touch points say the
+  camera is *high*, not low, in the tested x band.
+- The pick-region +20 mm is still unexplained by these data.
+- No change to `config/cell_piper_x.yaml` follows from this record.
+
+### What would answer it
+
+1. **Wrist-chain truth** (validated 4.5/2.4/7.0 mm held-out, 2026-12-03) at
+   each position, arm hovered over the tray; independent of the top-camera
+   path except for the `cell -> base_link` design translation (~5 mm).
+2. Or a **pinned calibration plate**: a rigid plate with locating pins at
+   known cell coordinates, so the tray's position is set mechanically rather
+   than measured.
+3. Pin the detector's effective edge height first (§2): 1.14 mm of x per mm
+   of assumed height, currently ±5 mm of x uncertainty.

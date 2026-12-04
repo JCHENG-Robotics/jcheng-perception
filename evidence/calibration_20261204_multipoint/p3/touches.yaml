@@ -1,0 +1,17 @@
+# Third position, flat tray at cell ~(0.31, -0.18), 2026-12-04.
+# URDF FK with the measured 150 mm fingertip offset.
+schema: jcheng.perception.touch_record.v1
+cell: cell_piper_x_20261130
+yaw_deg: 0.39
+camera_raw_m: [0.3097, -0.1823]     # colour detector at h = 0.017, no view_bias
+touches:
+  - id: short_edge
+    joints_deg: [-32.75, 100.96, -69.47, 59.14, 0.48, -32.03]
+    cell_m: [0.3623, -0.1989, 0.0215]
+  - id: adjacent_long_edge
+    joints_deg: [-22.79, 106.72, -77.62, 63.12, 1.10, -22.45]
+    cell_m: [0.4130, -0.1538, 0.0212]
+result:
+  center_m: [0.2983, -0.1976]
+  candidates_mm: [19.1, 71.7, 117.5, 136.3]   # topological outlier is unambiguous
+  verdict: resolved-but-unusable             # FK error dominates the 10-20 mm signal
