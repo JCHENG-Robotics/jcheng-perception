@@ -104,3 +104,23 @@ targets reproduce the independently measured values). The real-machine chain
 was exercised through pick + place dry-runs and supervised attempts; the pose
 model is same-session only. Do not quote the 39-frame mAP as cross-session
 accuracy.
+
+## 6. Alignment and insertion tools
+
+Same branch, same "operator clicks are the reference" idea:
+
+| script | what it does | status |
+|---|---|---|
+| `five_point_align.py` | 4 corners + centre of the tray against the same five points of the slot -> rigid `(dx, dy, dyaw)` with per-point residuals | verified offline; on a hand-seated frame it reports 0.9 mm / 1.9 mm against the annotation |
+| `slot_zone.py` | the placement gate: the slot footprint extruded from the rim up (`--rise-mm`, owner: 100 mm), with `--check x y z` | verified offline (`--check` inside/outside/z window) |
+| `side_slot_check.py` | side camera: is the tray down? contour difference against an **empty-slot** frame (`drop`), plus span centre/width | verified on four real frames (seated 68 px / rim 44 / 24 / empty 0) |
+| `insert_servo.py` | measure -> correct -> repeat at the pre-insert height, then hand over to the seat step | **not yet run on hardware**; the loop needs a place-side spiral/bias first |
+
+`five_point_align.py` takes either labelme annotations or a pose seed. Neither
+detector is good enough to skip the human reference: on one known-good frame
+the 4-corner model was 17.9 mm off in y and the 3-keypoint model 17.8 mm, while
+the hand annotations reach ~2 mm.
+
+`side_slot_check.py` needs an empty-slot frame from the same camera pose. It
+refuses to compare frames whose plate x-range moved by more than 4 px ("the
+camera moved, re-shoot the empty reference") - a fixed tripod is a prerequisite.

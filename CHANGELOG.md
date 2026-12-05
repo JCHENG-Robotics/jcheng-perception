@@ -21,6 +21,14 @@ their original narrative order.
   shape at its own height (one plane fabricates 33 mm) and never compare a
   pixel-measured polygon with a nominal-size rectangle (the calibration reads
   every hand label ~20 % small).
+- alignment / placement tools (2026-12-05): `five_point_align.py` (rigid
+  five-point fit with per-point residuals), `slot_zone.py` (the placement gate:
+  slot footprint extruded `--rise-mm` upward, `--check x y z`), and
+  `side_slot_check.py` (side-camera seating test: contour difference against an
+  empty-slot frame, refusing a moved camera). `insert_servo.py` wires the
+  measure/correct loop for the pre-insert height but has not run on hardware -
+  a 1 mm pocket clearance needs contact/self-centring, and the place stage has
+  no spiral or bias yet.
 
 - slot target long-side correction (2026-12-04): the two long pocket
   walls are exactly 86 mm apart (the tray and the fixture are the same
