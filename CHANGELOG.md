@@ -8,6 +8,12 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Documentation sync (2026-12-06): README, ROADMAP and ACCEPTANCE record the
+  2026-12-04 midline-anchored slot fit, the classical wrist tray/slot corner
+  detection and edge-fit refinement, the 2026-12-05 labelme tray-pose chain and
+  the offline five-point alignment, placement gate, side-camera seating check
+  and pre-insert loop. No code or evidence change.
+
 - labelme tray pose chain (2026-12-05): operator-clicked top-face labels
   (`tray` polygon, `tray_center`, two outer `grasp` midpoints) become a
   YOLO11-pose dataset (`labelme_to_yolo_pose.py`, 3-keypoint `centre_grasp`

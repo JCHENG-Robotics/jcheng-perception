@@ -1,6 +1,6 @@
 # Acceptance report — jcheng-perception
 
-> Status: **inconclusive** as of 2026-12-03 for the v0.1.0 evidence set;
+> Status: **inconclusive** as of 2026-12-06 for the v0.1.0 evidence set;
 > the v0.2.0 release candidate reuses it.
 > Operator: JerichoCheng. Reviewer: pending.
 > Scope: core/synthetic pipeline, Pi 5 build, wrist real data path, wrist TF,
@@ -18,7 +18,12 @@
 > wrist depth audit and tray-plane fix, the three-pose wrist re-capture (a
 > negative result), the j4-band kinematic package extension, the operator
 > camera-preview retirement and the K27 bottle-brand documentation/AGPL
-> boundary (docs/config only).
+> boundary (docs/config only). The 2026-12-04/05 additions are the midline-
+> anchored slot fit (target `(0.19905, 0.00248)` m, yaw `0.973°`), the classical
+> wrist tray/slot corner detection and edge-fit refinement, the labelme
+> tray-pose chain and pose dataset (same-session val only), and the offline
+> five-point alignment, 100 mm placement gate, side-camera seating check and
+> pre-insert measure/correct loop.
 > Synthetic and partial hardware gates pass, including one dual-view run, a
 > single-board cell-target check, the 2026-12-01 depth board/box checks and the
 > 2026-12-02 camera-only servo shadow runs. The
@@ -38,7 +43,7 @@
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (358 passed, 2 skipped, 2026-12-03) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (384 passed, 2 skipped, 2026-12-06) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |
@@ -62,6 +67,11 @@
 | j4-band kinematic package | 16 fixed-board poses, second board placement mapped by `board_alignment.json` | L5 (commanded motion, camera only) | **partial** — board spread 4.31 mm (0.62 deg), leave-one-out max 4.82 mm (0.92 deg); j4 55-56 deg still extrapolated; P3 two-view re-test not passed | `config/wrist_kinematics_piper_x.yaml`; `evidence/kinematic_20261203/` |
 | Operator camera preview retirement | producer-only camera ownership; `--preview-jpeg` tap; MJPG -> RGB -> YUYV | L1 | pass, offline — the independent preview service and its tests are removed; other tools read the tap copies | `CHANGELOG.md`; `tests/test_servo_observation.py`; producer tests |
 | K27 bottle-brand detector profile | docs/config only | L0 | documented, **not a runtime gate** — YOLO-World (AGPL-3.0) + DINOv2/HSV profile, no weights or reference images, internal-only dataset, ADR 0005 licence boundary | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
+| Midline-anchored slot fit | `scripts/slot_target.py` on the seated-tray capture | L1 + L5 (single seated image) | **partial** — long sides anchored on the tray silhouette centre; target `(0.19905, 0.00248)` m, yaw `0.973°`; free fit still 10.8 mm narrow, so a bias correction, not accuracy | `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/`; `tests/test_slot_target.py` |
+| Wrist tray/slot corners and edge fit | synthetic refine at 0/15/-25/40 deg, perturbed seed; known rectangle + blank frame | L1 | pass, offline — seeded four-line fit returns the seed when implausible; <4 px on the synthetic cases; pixels only, no metric claim | `scripts/refine_corners.py`; `scripts/wrist_tray_corners.py`; `scripts/detect_corners.py`; `tests/test_refine_corners.py`; `tests/test_wrist_tray_corners.py` |
+| labelme tray-pose dataset and target | `labelme_to_yolo_pose.py`, `labelme_to_target.py`, `pose_to_target.py` | L1 (offline; dataset external) | pass, offline — 39 frames val pose mAP50 0.995, centre 1.8 px median, grasp 6.5 px, yaw 6.9 deg; **same-session split only**, not cross-session accuracy; drafts are 5-18 px from human labels | `docs/LABELME_TRAY_POSE.md`; `tests/test_labelme_tray_pose.py` |
+| Five-point align, placement gate, side seating | `tests/test_alignment_tools.py`; four real side-camera frames | L1 + L5 (camera only) | pass, offline/tool — hand-seated frame 0.9 mm / 1.9 mm; gate in/out; contour drop 68 px seated / 44 and 24 on rim / 0 empty; moved-camera refusal | `scripts/five_point_align.py`; `scripts/slot_zone.py`; `scripts/side_slot_check.py`; `tests/test_alignment_tools.py` |
+| Pre-insert measure/correct loop | `scripts/insert_servo.py` | L1 (code only) | **not hardware-validated** — the loop exists at the pre-insert height; 1 mm clearance needs contact/self-centring and the place stage has no spiral/bias | `scripts/insert_servo.py` |
 | Offline simulation | `python3 scripts/simulate_pipeline.py` | L3 | pass | `docs/EVIDENCE.md` |
 | ROS build (host Jazzy) | `colcon build --packages-select ...` | L0 | pass (5 packages); Jazzy host default added 2026-11-28 | CI `ros-build-jazzy` |
 | ROS build (Pi edge Humble) | `colcon build` on Pi 5 | L0 | historical pass (4 packages, 27.1 s); the Humble CI job was retired 2026-12-02 and the Pi edge is frozen | `docs/HARDWARE_BRINGUP.md` |
