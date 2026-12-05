@@ -1,6 +1,6 @@
 # jcheng-perception roadmap
 
-> Status: **v0.2.0 release candidate** as of 2026-12-03. Synthetic, Pi 5, wrist-data-path,
+> Status: **v0.2.0 release candidate** as of 2026-12-06. Synthetic, Pi 5, wrist-data-path,
 > ADR 0004 aligned-depth, split-edge, the systemd split stack and a single
 > dual-view tag run are verified; the supported host/GPU/CI path is Jazzy and
 > the legacy Pi 5 edge is frozen on its Humble vendor container. The fixed PiPER X cell frame, TCP, top-camera
@@ -28,7 +28,15 @@
 > detector is a documentation/config profile only under ADR 0005: Ultralytics
 > YOLO-World is **AGPL-3.0**, the detector is optional and non-default, no
 > weights or reference images are in git, the `1015` dataset is internal-only,
-> and legal sign-off is required before runtime use. Top-primary stands and the
+> and legal sign-off is required before runtime use. On 2026-12-04/05 the
+> labelme tray-pose chain turned operator clicks into a YOLO11-pose dataset and a
+> pick target (39 frames, val pose mAP50 0.995, same-session split only; 1.8 px
+> centre, 6.5 px grasp, 6.9 deg yaw), classical wrist tray/slot corner detection
+> and edge-fit refinement were added, and the slot fit was anchored on the
+> seated tray's midline (target `(0.19905, 0.00248)` m, yaw unchanged; the free
+> fit is still 10.8 mm narrow, so this is a bias correction, not accuracy).
+> Five-point alignment, a 100 mm placement gate and a side-camera seating check
+> are verified offline; `insert_servo.py` has not run on hardware. Top-primary stands and the
 > wrist metric stays Unverified. Repeatable dual-view, multi-pose accuracy and
 > motion integration are not verified.
 
@@ -70,6 +78,11 @@
 | Wrist kinematic package, j4 working band | Partial (2026-12-03): 16 board poses (six at j4 65-89, three at j4 57-62 via a second placement), board spread 4.31 mm / LOO 4.82 mm; `--board-base` anchoring; j4 55-56 deg extrapolated; P3 two-view re-test still fails | `config/wrist_kinematics_piper_x.yaml`; `docs/KINEMATIC_CALIBRATION.md`; `evidence/kinematic_20261203/` |
 | Operator camera preview retirement | Complete, offline (2026-12-03): independent preview service removed; producer is the only camera owner; `--preview-jpeg` taps; MJPG -> RGB -> YUYV fallback | `CHANGELOG.md`; producer tests |
 | K27 bottle-brand detector | Documented only, non-default (2026-12-03): YOLO-World + DINOv2/HSV profile, parameters, weaknesses and dataset rights; **AGPL-3.0**, no weights/reference images in git, internal-only `1015`, legal sign-off before runtime | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
+| labelme tray-pose chain and pose dataset | Complete, offline; same-session only (2026-12-05): operator labels -> YOLO11-pose dataset, detector-drafted review, target from labels or pose model; 39 frames, val pose mAP50 0.995, 1.8 px centre / 6.5 px grasp / 6.9 deg yaw | `scripts/labelme_to_yolo_pose.py`; `scripts/labelme_to_target.py`; `scripts/pose_to_target.py`; `docs/LABELME_TRAY_POSE.md`; `tests/test_labelme_tray_pose.py` |
+| Wrist tray/slot corner detection and edge fit | Complete, offline classical (2026-12-04): HSV mask + minAreaRect, seeded four-line edge fit with a fail-safe seed fallback; synthetic 0/15/-25/40 deg, <4 px | `scripts/wrist_tray_corners.py`; `scripts/refine_corners.py`; `scripts/detect_corners.py`; `tests/test_refine_corners.py`; `tests/test_wrist_tray_corners.py` |
+| Midline-anchored slot fit | Partial, single seated image (2026-12-04): long sides anchored on the tray silhouette centre; target `(0.19905, 0.00248)` m, yaw `0.973°`; free fit still 10.8 mm narrow; fails closed beyond `--max-size-error` | `scripts/slot_target.py`; `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/`; `tests/test_slot_target.py` |
+| Five-point alignment, placement gate, side seating check | Complete, offline (2026-12-05): rigid `(dx,dy,dyaw)` with residuals; 100 mm slot gate; side-camera contour drop 68 px seated / 24-44 on rim / 0 empty; moved-camera refusal | `scripts/five_point_align.py`; `scripts/slot_zone.py`; `scripts/side_slot_check.py`; `tests/test_alignment_tools.py` |
+| Pre-insert measure/correct loop | Implemented, offline only (2026-12-05): `insert_servo.py`; not run on hardware; 1 mm clearance needs contact/self-centring | `scripts/insert_servo.py` |
 | Offline tray-corner benchmark | Complete, offline (2026-12-02): 90-frame labelled benchmark; keypoint models 4.6-5.0 px median (P1 not met); seg + known-rectangle edge fit stays the pose source | `scripts/eval_track.py`; `evidence/eval_track_20261202/` |
 | D18 hand-eye qualification gate | Complete, offline (2026-12-02): a `valid`/`deployable` claim needs a qualified record and evidence receipt | `docs/HANDEYE-QUALIFICATION.md`; `tests/test_handeye_qualification.py` |
 | R5 clock-domain and timestamp-quality registry | Complete, offline (2026-12-02): three clock domains, four quality levels, affine mapping and fail-closed budget checks | `jcheng_perception_core/clock_quality.py`; `docs/TIME_QUALITY.md` |
@@ -125,6 +138,11 @@
    75/81 offline and passed the shadow runs, but it has not driven a closed
    loop and prediction only wins on a constant-velocity simulation; keep the
    `source_age_s <= 0.25` gate and do not promote it past advisory shadow.
+8. **Close the place-side vision loop.** The labelme pose chain reaches ~2 mm
+   with hand labels but the 4-corner and 3-keypoint models are ~18 mm off on the
+   pocket, and the side camera only separates seated from not-seated. A 1 mm
+   insertion needs a place-side spiral/bias and contact; run `insert_servo.py`
+   on hardware only after that exists and with a fresh empty-slot reference.
 
 ## Ore scene understanding track
 

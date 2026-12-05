@@ -10,7 +10,7 @@ with the **capture timestamp**, the Pi 5 matches depth and TF by that timestamp,
 weights the two views by distance-dependent variance, and publishes one fused
 target pose for the arm planner.
 
-> Status: **Experimental** — v0.2.0 release candidate as of 2026-12-03: code,
+> Status: **Experimental** — v0.2.0 release candidate as of 2026-12-06: code,
 > offline simulation,
 > single-host synthetic, Pi 5 ARM64 synthetic, the wrist real-camera data path,
 > bus-measured wrist TF, the single static-pose table-plane check, the
@@ -86,6 +86,27 @@ target pose for the arm planner.
 > optional and non-default, no weights or brand reference images are in git, and
 > the internal-only `1015` dataset may not be redistributed; legal sign-off is
 > required before any runtime use. No motion command is published.
+> **Tray-pose labels and placement tools (2026-12-04/05):** operator-clicked
+> top-face labels (`tray` polygon, `tray_center`, two outer `grasp` midpoints)
+> become a YOLO11-pose dataset (`labelme_to_yolo_pose.py`), a detector-drafted
+> review pass and a pick target from the labels or a pose model
+> (`labelme_to_target.py`, `pose_to_target.py --dense`). 39 frames reach val pose
+> mAP50 0.995 with 1.8 px median centre, 6.5 px grasp and 6.9 deg yaw, but the
+> val split is one session, so it is same-session generalisation only, not
+> cross-session accuracy. The two measured rules are: project every shape at its
+> own height (one plane fabricates 33 mm) and never compare a pixel-measured
+> polygon with a nominal-size rectangle. Classical wrist tray/slot corner
+> detection plus edge-fit refinement (`wrist_tray_corners.py`,
+> `refine_corners.py`, `detect_corners.py`) stays pixel-only and falls back to
+> the seed when the fit is not plausible. The slot fit now anchors the long sides
+> on the seated tray's silhouette centre, moving the recorded target from
+> `(0.19908, 0.00044)` to `(0.19905, 0.00248)` m (yaw `0.973°`); the free fit is
+> still 10.8 mm narrow, so this corrects a known bias, not accuracy. Five-point
+> tray/slot alignment, the 100 mm placement gate (`slot_zone.py`) and the
+> side-camera seating check (68 px seated / 44 and 24 on the rim / 0 empty) are
+> verified offline; `insert_servo.py` has not run on hardware and a 1 mm pocket
+> still needs contact/self-centring. The Humble Pi edge CI job is retired; Jazzy
+> is the supported build path.
 > This repository contains no model weights, no vendor code and publishes no
 > motion command.
 > **Ore scene understanding (offline S1, 2026-11-26):** a ROS-free
