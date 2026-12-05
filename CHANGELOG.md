@@ -24,6 +24,10 @@ their original narrative order.
   validation set vetoes the model, and `inconclusive` is a valid result. The
   agreed study is 9 fit + 3 validation positions with wrist-chain truth and
   physical references where available (`docs/TOP_CALIB_MULTIPOINT.md`).
+  `scripts/wrist_tray_truth.py` provides that reference measurement: it
+  composes the working-range chain and the calibrated hand-eye from one wrist
+  image plus the bus joints, fits the known rectangle, and warns when the pose
+  leaves the fitted band.
 
 - Multi-point top-camera calibration (2026-12-04): `scripts/top_calib_multipoint.py`
   fits identity / translation / similarity / affine plane corrections from

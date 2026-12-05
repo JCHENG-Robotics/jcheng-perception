@@ -42,7 +42,19 @@ scale within ±2 % and a rotation within ±0.5°.
    that as independent truth.
 2. **`touch_point`** — a contact point measured with a slow touch and read
    from the bus (not from `/joint_states`).
-3. **`wrist_view`** — a wrist-camera two-view fit of the same tray.
+3. **`wrist_view`** — a wrist-camera known-rectangle fit of the same tray,
+   which is the primary reference for the 9+3 study. One image + the six bus
+   joints at capture:
+
+   ```bash
+   python3 scripts/wrist_tray_truth.py --image wrist.png \
+     --joints "0,80,-70,88,0,0" --seed 0.22 0.01 --height 0.044 --json
+   ```
+
+   It composes `cell -> base_link @ FK(wrist chain) @ flange -> camera`, uses
+   the 2026-12-03 working-range package, and warns when j2/j4 leave the fitted
+   band (67-88 / 57-89 deg). The seed is only a starting point (the top
+   camera's rough pose is fine); the wrist image is the measurement.
 4. **`ruler`** — last resort; write down what was measured from what datum.
 
 A point is only as good as its truth: two views of the top camera are **not**
@@ -113,6 +125,10 @@ samples:
 
 `seed_m` above is in the raw detector frame; the collector writes exactly the
 value it measured.
+
+The seed for a wrist sample comes from the top camera, but the **measurement**
+comes from the wrist image, so the two paths stay independent — only the
+`cell -> base_link` design translation is shared.
 
 ## 4. Run it
 
