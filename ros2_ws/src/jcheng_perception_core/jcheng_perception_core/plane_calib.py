@@ -360,3 +360,155 @@ def tray_center_from_edge_touches(
                 '({:.2f} mm allowed); check which edges were touched'.format(
                     offset * 1e3, max_offset_m * 1e3))
     return centre
+
+
+def ray_slopes(camera_position, points, h_assumed):
+    """Return ``d_xy/d_z`` for each cell point on the assumed plane.
+
+    A back-projected point on the plane ``z = h_assumed`` sits on the ray from
+    the camera; moving the plane by ``dz`` moves the point by ``dz * d_xy/d_z``.
+    Those slopes are what turn a known height mismatch into a cell offset.
+    """
+    points = _as_points(points)
+    camera = np.asarray(camera_position, dtype=np.float64).reshape(3)
+    rays = np.column_stack([points[:, 0], points[:, 1],
+                            np.full(len(points), float(h_assumed))]) - camera
+    if np.any(np.abs(rays[:, 2]) < 1e-9):
+        raise PlaneCalibError('a point is at the camera plane')
+    return rays[:, :2] / rays[:, 2][:, None]
+
+
+@dataclasses.dataclass(frozen=True)
+class HeightFit:
+    """The plane-height offset fitted together with the lateral model."""
+
+    delta_m: float
+    h_effective_m: float
+    translation: np.ndarray
+    delta_sigma_mm: Optional[float]
+    prediction_sigma_mm: Optional[float]
+    translation_rms_mm: float
+    translation_max_mm: float
+    similarity_rms_mm: Optional[float]
+    similarity_max_mm: Optional[float]
+    grid: tuple
+
+    def to_dict(self):
+        """Return a JSON-serialisable summary."""
+        return {
+            'delta_m': self.delta_m,
+            'h_effective_m': self.h_effective_m,
+            'translation_m': self.translation.tolist(),
+            'delta_sigma_mm': self.delta_sigma_mm,
+            'prediction_sigma_mm': self.prediction_sigma_mm,
+            'translation_rms_mm': self.translation_rms_mm,
+            'translation_max_mm': self.translation_max_mm,
+            'similarity_rms_mm': self.similarity_rms_mm,
+            'similarity_max_mm': self.similarity_max_mm,
+            'grid': [{'delta_m': delta, 'rms_mm': rms} for delta, rms in
+                     self.grid],
+        }
+
+
+def fit_height_and_lateral(rays, raw, truth, tray_height_m, h_used_m, *,
+                           delta_min_m=-0.05, delta_max_m=0.05,
+                           delta_step_m=0.002, refine=True,
+                           truth_sigma_mm=0.0):
+    """Fit the shared height offset and the lateral model together.
+
+    At one tray height the plane height and a lateral translation are
+    degenerate; two heights break the degeneracy because the height mismatch
+    scales with ``d_xy/d_z`` and the translation does not. The height offset is
+    chosen to minimise the *translation* model (the simplest hypothesis), and
+    the similarity is scored at that offset so the caller can still prefer it.
+    """
+    rays = np.asarray(rays, dtype=np.float64)
+    raw = _as_points(raw)
+    truth = _as_points(truth)
+    tray_height = np.asarray(tray_height_m, dtype=np.float64).reshape(-1)
+    if rays.shape != raw.shape or raw.shape != truth.shape:
+        raise PlaneCalibError('rays/raw/truth must share one (n, 2) shape')
+    if len(tray_height) != len(raw):
+        raise PlaneCalibError('tray_height_m must have one entry per sample')
+    if not delta_max_m > delta_min_m or delta_step_m <= 0:
+        raise PlaneCalibError('need delta_max > delta_min and a positive step')
+
+    used_h = np.broadcast_to(np.asarray(h_used_m, dtype=np.float64).reshape(-1),
+                             tray_height.shape).copy()
+
+    def corrected(delta_m):
+        dz = tray_height + delta_m - used_h
+        return raw + dz[:, None] * rays
+
+    def score(delta_m):
+        points = corrected(delta_m)
+        try:
+            calibration = fit_plane_correction(points, truth,
+                                               models=('translation',
+                                                       'similarity'))
+        except PlaneCalibError as error:
+            raise PlaneCalibError(str(error))
+        translation = calibration.fits.get('translation')
+        similarity = calibration.fits.get('similarity')
+        if translation is None:
+            raise PlaneCalibError('no translation fit')
+        return points, translation, similarity
+
+    grid = []
+    best = None
+    delta = delta_min_m
+    while delta <= delta_max_m + 1e-12:
+        try:
+            _points, translation, similarity = score(delta)
+        except PlaneCalibError:
+            delta += delta_step_m
+            continue
+        rms = translation.rms_mm
+        grid.append((delta, rms))
+        if best is None or rms < best[1]:
+            best = (delta, rms, translation, similarity)
+        delta += delta_step_m
+    if best is None:
+        raise PlaneCalibError('no height produced a valid fit')
+
+    delta_m, _rms, translation, similarity = best
+    if refine:
+        step = delta_step_m
+        for _ in range(6):
+            step *= 0.4
+            for candidate in (delta_m - step, delta_m + step):
+                if not delta_min_m <= candidate <= delta_max_m:
+                    continue
+                try:
+                    _points, trial_translation, trial_similarity = score(
+                        candidate)
+                except PlaneCalibError:
+                    continue
+                if trial_translation.rms_mm < translation.rms_mm:
+                    delta_m = candidate
+                    translation, similarity = trial_translation, trial_similarity
+        grid.append((delta_m, translation.rms_mm))
+
+    delta_sigma = None
+    prediction_sigma = None
+    if truth_sigma_mm > 0.0 and len(raw) >= 3:
+        # the translation absorbs the mean of the height field, so only the
+        # *variation* of k identifies delta
+        centred = rays - rays.mean(axis=0)
+        spread = float(np.sqrt(np.sum(centred ** 2)))
+        if spread > 1e-9:
+            delta_sigma = float(truth_sigma_mm) / spread
+            prediction_sigma = delta_sigma * float(
+                np.max(np.linalg.norm(centred, axis=1)))
+    return HeightFit(
+        delta_m=float(delta_m),
+        h_effective_m=float(np.median(tray_height) + delta_m),
+        translation=translation.offset_m.copy(),
+        delta_sigma_mm=delta_sigma,
+        prediction_sigma_mm=prediction_sigma,
+        translation_rms_mm=translation.rms_mm,
+        translation_max_mm=translation.max_mm,
+        similarity_rms_mm=None if similarity is None else similarity.rms_mm,
+        similarity_max_mm=None if similarity is None else similarity.max_mm,
+        grid=tuple(grid),
+    )

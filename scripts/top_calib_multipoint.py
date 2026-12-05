@@ -65,7 +65,9 @@ from jcheng_perception_core.known_rectangle import scan_seeds  # noqa: E402
 from jcheng_perception_core.plane_calib import (  # noqa: E402
     PlaneCalibError,
     evaluate_holdout,
+    fit_height_and_lateral,
     fit_plane_correction,
+    ray_slopes,
     recommend,
 )
 
@@ -151,6 +153,10 @@ def load_manifest(path):
                 else float(entry.get('truth_yaw_deg'))),
             'truth_source': source,
             'role': role,
+            'tray_height_m': (None if entry.get('tray_height_m') is None
+                              else float(entry.get('tray_height_m'))),
+            'top_height_m': (None if entry.get('top_height_m') is None
+                             else float(entry.get('top_height_m'))),
             'truth_sigma_mm': (
                 None if entry.get('truth_sigma_mm') is None
                 else float(entry.get('truth_sigma_mm'))),
@@ -217,6 +223,9 @@ def main(argv=None):
     parser.add_argument('--search-px', type=int, default=16)
     parser.add_argument('--fit-samples', type=int, default=64)
     parser.add_argument('--max-rms-mm', type=float, default=2.5)
+    parser.add_argument('--top-height-m', type=float, default=0.017,
+                        help='plane height the samples were detected at, when '
+                             'a sample does not record its own')
     parser.add_argument(
         '--truth-sigma-mm', type=float, default=3.0,
         help='per-point truth uncertainty; the residual gate is '
@@ -291,6 +300,8 @@ def main(argv=None):
             'edge_rms_mm': edge_rms_mm,
             'truth_source': sample['truth_source'],
             'role': sample['role'],
+            'tray_height_m': sample['tray_height_m'],
+            'top_height_m': sample['top_height_m'],
             'truth_sigma_mm': sigma_mm,
             'note': sample['note'],
         })
@@ -315,6 +326,42 @@ def main(argv=None):
     if len(fit_rows) < 3:
         print('note: fewer than 3 fit samples; no model can be preferred',
               file=sys.stderr)
+    camera_position = transform_between(registry, 'cell', frame)[:3, 3]
+    height_report = None
+    if all(row['tray_height_m'] is not None for row in rows):
+        def _rays(selected):
+            return np.vstack([
+                ray_slopes(camera_position, [row['raw_m']],
+                           row['top_height_m'] if row['top_height_m'] is not None
+                           else args.top_height_m)[0]
+                for row in selected])
+
+        fit_rays = _rays(fit_rows)
+        try:
+            height_fit = fit_height_and_lateral(
+                fit_rays,
+                np.array([row['raw_m'] for row in fit_rows]),
+                np.array([row['truth_m'] for row in fit_rows]),
+                np.array([row['tray_height_m'] for row in fit_rows]),
+                [row['top_height_m'] if row['top_height_m'] is not None
+                 else args.top_height_m for row in fit_rows],
+                truth_sigma_mm=truth_sigma_mm)
+        except PlaneCalibError as error:
+            print('height fit failed: {}'.format(error), file=sys.stderr)
+            return 2
+        height_report = height_fit.to_dict()
+        # replace every raw point by its height-corrected position
+        for row in rows:
+            rays = ray_slopes(
+                camera_position, [row['raw_m']],
+                row['top_height_m'] if row['top_height_m'] is not None
+                else args.top_height_m)[0]
+            dz = (row['tray_height_m'] + height_fit.delta_m
+                  - (row['top_height_m'] if row['top_height_m'] is not None
+                     else args.top_height_m))
+            row['raw_m'] = [float(row['raw_m'][0] + dz * rays[0]),
+                            float(row['raw_m'][1] + dz * rays[1])]
+
     raw = np.array([row['raw_m'] for row in fit_rows])
     truth = np.array([row['truth_m'] for row in fit_rows])
     try:
@@ -350,6 +397,7 @@ def main(argv=None):
         'fit_samples': [row['id'] for row in fit_rows],
         'holdout_samples': [row['id'] for row in holdout_rows],
         'holdout': None if holdout is None else holdout.to_dict(),
+        'height_fit': height_report,
         'recommendation': {'model': model, 'reasons': reasons},
     }
     translation = calibration.fits.get('translation')
@@ -408,6 +456,14 @@ def main(argv=None):
                   'n/a' if fit.loo_max_mm is None
                   else '{:.2f}'.format(fit.loo_max_mm)))
     print()
+    if height_report is not None:
+        print('height   delta=%+.4f m  effective=%.4f m  sigma_delta=%s mm  '
+              'prediction=%s mm'.format(
+                  height_report['delta_m'], height_report['h_effective_m'],
+                  'n/a' if height_report['delta_sigma_mm'] is None
+                  else '{:.1f}'.format(height_report['delta_sigma_mm']),
+                  'n/a' if height_report['prediction_sigma_mm'] is None
+                  else '{:.1f}'.format(height_report['prediction_sigma_mm'])))
     if holdout is not None:
         print('holdout (translation fit): {} point(s), rms {:.2f} mm, '
               'max {:.2f} mm'.format(

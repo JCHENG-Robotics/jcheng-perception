@@ -6,7 +6,9 @@ import pytest
 from jcheng_perception_core.plane_calib import (
     PlaneCalibError,
     evaluate_holdout,
+    fit_height_and_lateral,
     fit_plane_correction,
+    ray_slopes,
     recommend,
     tray_center_from_edge_touches,
 )
@@ -210,3 +212,51 @@ def test_two_points_cannot_claim_a_similarity():
     assert 'similarity' not in calibration.fits        # needs 3 samples
     model, _ = recommend(calibration.fits, truth_sigma_mm=5.0)
     assert model in ('translation', 'inconclusive')
+
+
+def _height_case(delta_true=-0.030, offset=(0.010, 0.005)):
+    """Six flat + three riser samples with realistic ray slopes."""
+    camera = np.array([0.609, 0.0, 0.463])
+    truth = np.array([
+        [0.19, -0.12], [0.19, 0.12], [0.27, 0.00], [0.35, -0.15],
+        [0.35, 0.15], [0.31, 0.00], [0.22, 0.00], [0.30, 0.10],
+        [0.30, -0.10]])
+    height = np.array([0.044] * 6 + [0.2016] * 3)
+    used = 0.017
+    rays = ray_slopes(camera, truth, used)
+    raw = truth - (height + delta_true - used)[:, None] * rays - np.array(offset)
+    return rays, raw, truth, height, used
+
+
+def test_height_and_translation_are_recovered_together():
+    rays, raw, truth, height, used = _height_case()
+    fit = fit_height_and_lateral(rays, raw, truth, height, used,
+                                 truth_sigma_mm=5.0)
+    assert fit.delta_m == pytest.approx(-0.030, abs=0.002)
+    assert fit.h_effective_m == pytest.approx(0.014, abs=0.002)
+    assert fit.translation == pytest.approx([0.010, 0.005], abs=1e-6)
+    assert fit.translation_max_mm < 1e-6
+    assert fit.delta_sigma_mm is not None
+    # the height uncertainty enters through the ray *variation*, so the
+    # prediction penalty is much smaller than delta sigma
+    assert fit.prediction_sigma_mm < fit.delta_sigma_mm
+
+
+def test_one_tray_height_cannot_separate_height_from_scale():
+    """With a single tray height a similarity can absorb the height term."""
+    rays, raw, truth, _height, used = _height_case()
+    flat = np.array([0.044] * 6)
+    raw6 = raw[:6]
+    truth6 = truth[:6]
+    fit = fit_height_and_lateral(rays[:6], raw6, truth6, flat, used,
+                                 truth_sigma_mm=5.0)
+    # the translation fit still explains the six flat points, but delta is now
+    # free to trade against the lateral model
+    assert fit.translation_max_mm < 1.0
+    assert fit.delta_sigma_mm is None or fit.delta_sigma_mm > 0.0
+
+
+def test_height_fit_needs_matching_shapes():
+    rays, raw, truth, height, used = _height_case()
+    with pytest.raises(PlaneCalibError, match='one \(n, 2\) shape'):
+        fit_height_and_lateral(rays, raw[:-1], truth, height, used)

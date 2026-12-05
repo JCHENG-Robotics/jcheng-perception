@@ -82,12 +82,25 @@ python3 scripts/top_calib_multipoint.py \
   --out evidence/study_<date>/report.json
 ```
 
-Prerequisite still to implement: the analysis must **fit the plane height
-together with the lateral model**. Each sample records `tray_height_m` and
-`top_height_m`, so the expected shift `(h_used - tray_height) * d_xy / d_z` is
-known per sample and the residual height offset becomes a fitted parameter.
-Until that lands, the report compares translation vs similarity at a single
-height and cannot identify the height - do not apply its `view_bias` result.
+The analysis fits the **plane height together with the lateral model**: each
+sample records `tray_height_m` and `top_height_m`, the ray slope
+`d_xy/d_z` is computed from the camera position of the registered extrinsic,
+and a single height offset `delta` is fitted by minimising the translation
+model. The report prints
+
+```
+height   delta=-0.0300 m  effective=0.0140 m  sigma_delta=6.3 mm  prediction=2.4 mm
+```
+
+- `effective` is the height the detector behaves as if it were measuring on the
+  flat tray; it replaces the `--height` default once accepted.
+- `sigma_delta` is how well the study pins the height (the ray *variation*
+  identifies it, so it is much larger than the prediction penalty).
+- `prediction` is the residual position error a wrong delta contributes at a
+  new position - that is the number that matters for picking.
+
+The gate, the validation points and the `inconclusive` outcome are unchanged;
+they now run on the height-corrected points.
 
 ## 5. Decision
 

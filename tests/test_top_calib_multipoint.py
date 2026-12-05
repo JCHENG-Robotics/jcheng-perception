@@ -72,11 +72,12 @@ def _render(camera_matrix, transform, pose, path):
     assert cv2.imwrite(str(path), image)
 
 
-def _manifest(tmp_path, poses, roles=None):
+def _manifest(tmp_path, poses, roles=None, heights=None):
     """Write one rendered pose per entry plus a manifest; return its path."""
     camera_matrix, _, _, transform = _camera()
     samples = []
     roles = roles or ['fit'] * len(poses)
+    heights = heights or [None] * len(poses)
     for index, pose in enumerate(poses):
         image = tmp_path / 'top_{}.png'.format(index)
         _render(camera_matrix, transform, pose, image)
@@ -89,28 +90,15 @@ def _manifest(tmp_path, poses, roles=None):
             'truth_yaw_deg': pose[2],
             'truth_source': 'touch_point',
             'role': roles[index],
+            'tray_height_m': heights[index],
             'note': 'synthetic',
         })
+    import yaml
     path = tmp_path / 'samples.yaml'
     path.write_text(
-        'schema: jcheng.perception.top_calib_samples.v1\n'
-        'frame: {}\n'
-        'samples:\n'.format(FRAME)
-        + ''.join(
-            '  - id: {id}\n'
-            '    image: {image}\n'
-            '    seed_m: [{seed0}, {seed1}]\n'
-            '    seed_yaw_deg: {yaw}\n'
-            '    truth_m: [{truth0}, {truth1}]\n'
-            '    truth_yaw_deg: {yaw}\n'
-            '    truth_source: touch_point\n'
-            '    role: {role}\n'.format(
-                id=sample['id'], image=sample['image'],
-                seed0=sample['seed_m'][0], seed1=sample['seed_m'][1],
-                yaw=sample['seed_yaw_deg'],
-                truth0=sample['truth_m'][0], truth1=sample['truth_m'][1],
-                role=sample['role'])
-            for sample in samples),
+        yaml.safe_dump({'schema': 'jcheng.perception.top_calib_samples.v1',
+                        'frame': FRAME, 'samples': samples},
+                       sort_keys=False),
         encoding='utf-8')
     return path
 
@@ -142,15 +130,15 @@ def test_cli_reports_raw_detections_and_a_fit(tmp_path):
 
 
 def test_cli_refuses_a_partial_set(tmp_path):
+    import yaml
     manifest = _manifest(tmp_path, [(0.21, 0.10, 5.0)])
-    text = manifest.read_text(encoding='utf-8')
-    text += (
-        '  - id: missing\n'
-        '    image: {}\n'
-        '    seed_m: [0.3, 0.0]\n'
-        '    truth_m: [0.3, 0.0]\n'
-        '    truth_source: touch_point\n'.format(tmp_path / 'nope.png'))
-    manifest.write_text(text, encoding='utf-8')
+    payload = yaml.safe_load(manifest.read_text(encoding='utf-8'))
+    payload['samples'].append({
+        'id': 'missing', 'image': str(tmp_path / 'nope.png'),
+        'seed_m': [0.3, 0.0], 'truth_m': [0.3, 0.0],
+        'truth_source': 'touch_point'})
+    manifest.write_text(yaml.safe_dump(payload, sort_keys=False),
+                        encoding='utf-8')
     completed = subprocess.run(
         [sys.executable, str(SCRIPT), '--samples', str(manifest)],
         capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=120)
@@ -193,3 +181,21 @@ def test_cli_scores_validation_points(tmp_path):
     assert report['holdout'] is not None
     assert report['holdout']['samples'] == 1
     assert 'max_mm' in report['holdout']
+
+
+def test_cli_fits_the_plane_height_when_samples_record_it(tmp_path):
+    """All-flat samples at their own height must give delta ~ 0."""
+    poses = [(0.21, 0.10, 5.0), (0.28, -0.06, 3.0), (0.35, -0.005, -2.1)]
+    heights = [0.017, 0.017, 0.017]      # rendered at exactly this plane
+    manifest = _manifest(tmp_path, poses, heights=heights)
+    report_path = tmp_path / 'report.json'
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPT), '--samples', str(manifest),
+         '--top-height-m', '0.017', '--out', str(report_path)],
+        capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=120)
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    assert report['height_fit'] is not None
+    assert abs(report['height_fit']['delta_m']) < 0.005
+    assert report['height_fit']['h_effective_m'] == pytest.approx(
+        0.017, abs=0.005)

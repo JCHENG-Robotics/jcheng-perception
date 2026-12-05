@@ -31,8 +31,13 @@ their original narrative order.
   from a top frame, a wrist frame and the joints (wrist truth seeds the raw top
   fit, height-aware so the two-height design converges), and
   `docs/STUDY_9PLUS3_RUNBOOK.md` is the field runbook: 12 positions, commands,
-  abort rules and the decision table. The analysis still needs the
-  height-aware joint fit before its `view_bias` result can be applied.
+  abort rules and the decision table. The analysis now fits the plane height
+  **together with** the lateral model (`plane_calib.fit_height_and_lateral`):
+  the per-sample ray slope turns the known tray height into a cell offset, one
+  shared height offset is fitted by minimising the translation model, and the
+  report prints `delta`, the effective height, `sigma_delta` and the
+  prediction penalty - the last being the number that matters at a new
+  position. The gate and `inconclusive` semantics are unchanged.
 
 - Multi-point top-camera calibration (2026-12-04): `scripts/top_calib_multipoint.py`
   fits identity / translation / similarity / affine plane corrections from
