@@ -8,6 +8,20 @@ their original narrative order.
 
 ## [Unreleased]
 
+- labelme tray pose chain (2026-12-05): operator-clicked top-face labels
+  (`tray` polygon, `tray_center`, two outer `grasp` midpoints) become a
+  YOLO11-pose dataset (`labelme_to_yolo_pose.py`, 3-keypoint `centre_grasp`
+  or the existing 4-corner head, keypoint order fixed by the cell +y image
+  direction), a detector-drafted review pass (`boot_pose_labels.py`), and a
+  pick target either from the labels (`labelme_to_target.py`) or from a pose
+  model (`pose_to_target.py`, `--dense` for the seeded edge fit). The shared
+  top-camera geometry moves to `scripts/top_camera.py`. 39 frames reach val
+  pose mAP50 0.995 (same-session split only). Docs:
+  `docs/LABELME_TRAY_POSE.md`. Two rules measured on the cell: project every
+  shape at its own height (one plane fabricates 33 mm) and never compare a
+  pixel-measured polygon with a nominal-size rectangle (the calibration reads
+  every hand label ~20 % small).
+
 - slot target long-side correction (2026-12-04): the two long pocket
   walls are exactly 86 mm apart (the tray and the fixture are the same
   128 x 86 mm, differing only in depth), but the 2026-12-01 free fit
