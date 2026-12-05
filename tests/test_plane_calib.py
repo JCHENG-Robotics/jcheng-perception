@@ -5,6 +5,7 @@ import pytest
 
 from jcheng_perception_core.plane_calib import (
     PlaneCalibError,
+    evaluate_holdout,
     fit_plane_correction,
     recommend,
     tray_center_from_edge_touches,
@@ -177,3 +178,35 @@ def test_edge_touches_reject_a_misidentified_edge():
     with pytest.raises(PlaneCalibError, match='check which edges'):
         tray_center_from_edge_touches(
             far, wrong, -2.15, reference_m=centre)
+
+
+def test_holdout_scoring_uses_unseen_points():
+    raw = _grid()
+    truth = _truth(raw, offset=(0.027, 0.0))
+    fit = fit_plane_correction(raw[:5], truth[:5]).fits['translation']
+    holdout = evaluate_holdout(fit, raw[5:], truth[5:])
+    assert holdout.samples == 1
+    assert holdout.max_mm < 1e-6
+
+
+def test_a_failing_holdout_blocks_a_translation():
+    raw = _grid()
+    truth = _truth(raw, offset=(0.027, 0.0))
+    calibration = fit_plane_correction(raw[:5], truth[:5])
+    fit = calibration.fits['translation']
+    bad = truth[5:] + np.array([0.0, 0.030])       # 30 mm off on the last point
+    holdout = evaluate_holdout(fit, raw[5:], bad[5 - 5:])
+    model, reasons = recommend(calibration.fits, truth_sigma_mm=2.0,
+                               holdout=holdout)
+    assert model != 'translation'
+    assert any('holdout' in reason for reason in reasons)
+
+
+def test_two_points_cannot_claim_a_similarity():
+    """A 2-point similarity is exact by construction; the gate must refuse it."""
+    raw = np.array([[0.20, 0.0], [0.34, 0.0]])
+    truth = raw + np.array([0.02, -0.01])
+    calibration = fit_plane_correction(raw, truth)
+    assert 'similarity' not in calibration.fits        # needs 3 samples
+    model, _ = recommend(calibration.fits, truth_sigma_mm=5.0)
+    assert model in ('translation', 'inconclusive')

@@ -72,10 +72,11 @@ def _render(camera_matrix, transform, pose, path):
     assert cv2.imwrite(str(path), image)
 
 
-def _manifest(tmp_path, poses):
-    """Write three rendered poses plus a manifest; return the manifest path."""
+def _manifest(tmp_path, poses, roles=None):
+    """Write one rendered pose per entry plus a manifest; return its path."""
     camera_matrix, _, _, transform = _camera()
     samples = []
+    roles = roles or ['fit'] * len(poses)
     for index, pose in enumerate(poses):
         image = tmp_path / 'top_{}.png'.format(index)
         _render(camera_matrix, transform, pose, image)
@@ -87,6 +88,7 @@ def _manifest(tmp_path, poses):
             'truth_m': [pose[0], pose[1]],
             'truth_yaw_deg': pose[2],
             'truth_source': 'touch_point',
+            'role': roles[index],
             'note': 'synthetic',
         })
     path = tmp_path / 'samples.yaml'
@@ -101,11 +103,13 @@ def _manifest(tmp_path, poses):
             '    seed_yaw_deg: {yaw}\n'
             '    truth_m: [{truth0}, {truth1}]\n'
             '    truth_yaw_deg: {yaw}\n'
-            '    truth_source: touch_point\n'.format(
+            '    truth_source: touch_point\n'
+            '    role: {role}\n'.format(
                 id=sample['id'], image=sample['image'],
                 seed0=sample['seed_m'][0], seed1=sample['seed_m'][1],
                 yaw=sample['seed_yaw_deg'],
-                truth0=sample['truth_m'][0], truth1=sample['truth_m'][1])
+                truth0=sample['truth_m'][0], truth1=sample['truth_m'][1],
+                role=sample['role'])
             for sample in samples),
         encoding='utf-8')
     return path
@@ -123,13 +127,13 @@ def test_cli_reports_raw_detections_and_a_fit(tmp_path):
     assert completed.returncode == 0, completed.stderr
     report = json.loads(report_path.read_text(encoding='utf-8'))
     assert report['frame'] == FRAME
-    assert report['registered_view_bias_m'] == pytest.approx([0.027, 0.0, 0.0])
+    assert report['registered_view_bias_m'] is None
     assert len(report['samples']) == 3
     for row in report['samples']:
         # the raw detector recovers the drawn pose; with the bias applied the
         # x error would be ~25 mm instead of a few mm
         assert row['raw_error_mm'] < 8.0
-        assert row['registered_error_mm'] is not None
+        assert row['registered_error_mm'] is None
         assert row['truth_source'] == 'touch_point'
     assert 'translation' in report['fits']
     assert report['recommendation']['model'] in (
@@ -169,3 +173,23 @@ def test_cli_rejects_a_bad_manifest(tmp_path):
         capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=60)
     assert completed.returncode != 0
     assert 'truth_source' in completed.stderr
+
+
+def test_cli_scores_validation_points(tmp_path):
+    """Fit points and validation points are separated and both reported."""
+    poses = [(0.21, 0.10, 5.0), (0.28, -0.06, 3.0),
+             (0.35, -0.005, -2.1), (0.25, 0.18, 12.0)]
+    roles = ['fit', 'fit', 'fit', 'validation']
+    manifest = _manifest(tmp_path, poses, roles)
+    report_path = tmp_path / 'report.json'
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPT), '--samples', str(manifest),
+         '--out', str(report_path), '--truth-sigma-mm', '5'],
+        capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=120)
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    assert report['fit_samples'] == ['p0', 'p1', 'p2']
+    assert report['holdout_samples'] == ['p3']
+    assert report['holdout'] is not None
+    assert report['holdout']['samples'] == 1
+    assert 'max_mm' in report['holdout']

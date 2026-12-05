@@ -49,19 +49,18 @@ def test_collect_writes_a_raw_sample(tmp_path):
     # deliberately not applied here
     assert 'dx=' in completed.stdout
 
-    from jcheng_perception_core.cell_frame import (
-        load_cell_frame, view_bias_for)
     import yaml
     payload = yaml.safe_load(text)
     seed = payload['samples'][0]['seed_m']
     assert abs(seed[0] - POSE[0]) < 0.01
     assert abs(seed[1] - POSE[1]) < 0.01
-    bias = view_bias_for(
+    # no bias is registered (the +27 mm is not adopted), so the collector's
+    # raw pose is also what the CLI would emit
+    from jcheng_perception_core.cell_frame import (
+        load_cell_frame, view_bias_for)
+    assert view_bias_for(
         load_cell_frame(REPO_ROOT / 'config' / 'cell_piper_x.yaml'),
-        'camera_color_optical_frame')
-    assert bias is not None and bias.offset_m[0] == pytest.approx(0.027)
-    # a frame outside the repo keeps its absolute path; inside it becomes
-    # repo-relative (checked by the writer, not by this test)
+        'camera_color_optical_frame') is None
 
 
 def test_collect_appends_and_refuses_a_duplicate(tmp_path):

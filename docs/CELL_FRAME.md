@@ -41,7 +41,7 @@
 | `config/frames.yaml` | 运行时外机位静态回退 `T_base_front` | 否；回退值不是单元标定记录 |
 | `config/wrist_tf.yaml` | 腕部总线实测 TF + 手眼 | 否；眼在手随姿态变化 |
 | `config/cell_piper_x.example.yaml` | `cell` 链模板 | — |
-| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm）、`tools.wrist_camera_left`（TSAI 手眼，25.5°）；**2026-12-04 工作平面修正**：顶置相机 cell x `b=+27 mm`、TCP 爪内前向偏置 `f=+7 mm`、夹爪开口映射（`evidence/calibration_20261204_working_plane/README.md`） | — |
+| `config/cell_piper_x.yaml` | 2026-11-30 实测：`cell→base_link`（前边缘 56 mm + 10.58 mm）、`cell→camera_color_optical_frame`（顶置 y=0）、`tools.tcp_left`（150 mm）、`tools.wrist_camera_left`（TSAI 手眼，25.5°）；**2026-12-04** TCP 爪内前向偏置 `f=+7 mm` 与夹爪开口映射（`evidence/calibration_20261204_working_plane/README.md`），顶视 `+27 mm` 已测但**未采用**（`evidence/calibration_20261204_multipoint/README.md`） | — |
 | `jcheng-scenarios` environment profile | 声明式 `frames`/`stations`/`zones` | 否；声明不覆盖实测 TF |
 | `jcheng-devices` `assets/calibration/` | 设备标定资产（计划布局） | 否；资产策略落地后可迁移 |
 
@@ -122,18 +122,23 @@ python3 scripts/cell_frame.py fit-touch \
 - 留出至少 2 张图/2 个点做验证，报告重投影残差与留出点误差。
 - 方法字段：`pnp_tag`；若同时用机械臂持板解 AX=XB，用
   `robot_world_hand_eye`。
-- **工作平面修正（2026-12-04）**：顶置相机边上登记了一个 `view_bias`
-  （`offset_m: [0.027, 0, 0]`，1 个样本，`Partially verified`），在**发出
-  target 时**加到反投影的 cell 坐标上，而不是改相机位姿。PnP 矩阵仍是实测
-  值，检测器输出与历史证据可复现；`box_target.py` / `depth_target.py` /
-  `depth_target_node.py` 应用它，`cell_target.py`（标定板复核）故意保持
-  原始值。若 x≈0.21 m 处的 pick 偏差不是 27 mm，说明误差是尺度而不是常量，
-  必须用第二个真值点重拟合。详见
-  `evidence/calibration_20261204_working_plane/README.md`。
+- **工作平面修正：已测、未采用（2026-12-05）**：2026-12-04 测到过
+  `b=+27 mm`（一个 pick + 26.93 mm place 残差）并短暂登记为 `view_bias`；
+  同日的多点复核发现顶视 x 误差**在桌面上变号**（槽位 +7.7 mm、远象限
+  −11.4 mm），常量偏移无法表示，因此**该 bias 已移除**，本边恢复到未经改动
+  的实测基线。只有 9 点拟合 + 3 点验证的研究判出平移或相似变换后，才允许
+  重新引入修正。证据：
+  `evidence/calibration_20261204_multipoint/README.md`；协议：
+  `docs/TOP_CALIB_MULTIPOINT.md`。
 - **多点复核**：`scripts/top_calib_multipoint.py`（说明见
-  `docs/TOP_CALIB_MULTIPOINT.md`）用 4–6 个已知点位比较 identity /
-  translation / similarity / affine，并给 leave-one-out；结论只有
-  「平移够用」或「需要尺度/旋转」两种，后者要加新配置块而不是手改矩阵。
+  `docs/TOP_CALIB_MULTIPOINT.md`）用 **9 个拟合点 + 3 个验证点**比较
+  identity / translation / similarity / affine，给 leave-one-out 与
+  holdout；门禁是真值噪声感知的，**允许 `inconclusive`**；判出尺度/旋转时
+  要加新配置块而不是手改矩阵。
+- **边缘高度**：`scripts/top_edge_height.py` 用一个独立真值点解出检测
+  实际使用的平面高度（1 mm 高度 ≈ 1–1.8 mm cell x），当前托盘实测
+  `h≈0.012 m ± 0.003`（槽位单点，`evidence/calibration_20261204_multipoint/
+  edge_height_slot.json`）；改为默认值前仍需已知高度直边的物理复核。
 
 ### 5.3 `flange_link→tcp_left`（工具偏置，不是 cell 静态边）
 

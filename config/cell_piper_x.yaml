@@ -14,14 +14,15 @@
 # lateral offset; PnP gives y=-3.7 mm, recorded as 0 from the bracket.
 # The TCP is a tool offset on the moving flange_link, not a static cell edge.
 #
-# 2026-12-04 working-plane corrections (evidence/calibration_20261204_working_plane/):
-# the top camera carries a view_bias of +27 mm on cell x (added to the emitted
-# target, not to the measured camera pose), and the deployed tcp_left
-# translation y is -7 mm, i.e. the in-jaw tray centre is 7 mm ahead of the
-# fingertip midpoint along cell +x at the grasp orientation. Both are
-# real-robot constants, not caliper dimensions; rotation, tilt and cell y are
-# unchanged (tilt unmeasured). Remove them only with a new measurement that
-# replaces them.
+# 2026-12-04 tcp_left grasp offset (evidence/calibration_20261204_working_plane/):
+# the deployed tcp_left translation y is -7 mm, i.e. the in-jaw tray centre is
+# 7 mm ahead of the fingertip midpoint along cell +x at the grasp orientation.
+# It is a real-robot constant, not a caliper dimension; rotation and tilt are
+# unchanged (tilt unmeasured).
+#
+# The top-camera +27 mm working-plane bias measured the same day is NOT
+# adopted (2026-12-05): the multi-point check showed the x error changes sign
+# across the table. This edge is the untouched measured baseline.
 schema: jcheng.perception.cell_frame.v1
 cell:
   id: cell_piper_x_20261130
@@ -110,35 +111,16 @@ transforms:
       front of the arm with no lateral offset, so y is recorded as 0. Camera
       position (0.609, 0, 0.463) m; optical axis (-0.619, 0.036, -0.784).
 
-      WORKING-PLANE BIAS (2026-12-04): the matrix above is the measured PnP
-      result, unchanged. The correction b=+0.027 m on cell x is
-      registered as `view_bias` on this edge and applied when a target is
-      emitted, not to the camera pose: the detector output stays reproducible
-      from this matrix, and the correction keeps its own date, samples and
-      evidence. A translation in the cell frame is constant for every
-      homography height, so the 0.017 m tray plane and deeper targets move
-      together. Provenance and limitations:
-      evidence/calibration_20261204_working_plane/README.md. In short, b was
-      fixed by one real pick at x~0.348 m (detected 0.3483, accepted TCP
-      0.3683) cross-checked by a 26.93 mm place residual along the same axis.
-      It is a single working point and Partially verified: a second,
-      independent truth point near x~0.21 m is needed before this can be
-      called a scale-correct or Verified extrinsic. If a pick near the slot
-      is off by a different amount, b is not constant.
-    view_bias:                  # observation-model correction, not the camera pose
-      offset_m: [0.027, 0.0, 0.0]
-      sigma_m: [0.010, 0.010, 0.010]
-      samples: 1
-      date: "2026-12-04"
-      calibration_id: calib_top_x_bias_20261204
-      evidence: evidence/calibration_20261204_working_plane/README.md
-      verification: Partially verified
-      note: >
-        Added to the raw back-projected cell position of a top-camera target
-        (same sign convention as config/view_bias.yaml). One working point
-        (x~0.348 m); sigma is deliberately loose. Remove or change it only by
-        re-measuring b, not by loosening a detector gate.
-
+      WORKING-PLANE BIAS - NOT ADOPTED (2026-12-05): a correction
+      b=+0.027 m on cell x was measured on 2026-12-04 (one pick plus a
+      26.93 mm place residual; evidence/calibration_20261204_working_plane/)
+      and briefly registered here as a `view_bias`. The 2026-12-04 multi-point
+      check (evidence/calibration_20261204_multipoint/) then found the camera
+      x error changes sign across the table (+7.7 mm at the slot, -11.4 mm in
+      the far quadrant), which a constant offset cannot represent. The bias is
+      therefore REMOVED and this edge is the untouched baseline: apply a
+      correction only after the 9-fit + 3-validation study decides between a
+      translation and a similarity. Do not re-add +27 mm by hand.
 tools:
   - name: tcp_left
     parent: flange_link

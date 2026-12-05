@@ -64,6 +64,7 @@ from jcheng_perception_core.known_rectangle import scan_seeds  # noqa: E402
 
 from jcheng_perception_core.plane_calib import (  # noqa: E402
     PlaneCalibError,
+    evaluate_holdout,
     fit_plane_correction,
     recommend,
 )
@@ -78,6 +79,7 @@ DEFAULT_WIDTH_M = 0.086
 DEFAULT_HEIGHT_M = 0.017
 SCHEMA = 'jcheng.perception.top_calib_samples.v1'
 TRUTH_SOURCES = ('seated_slot', 'touch_point', 'wrist_view', 'ruler', 'other')
+ROLES = ('fit', 'validation')
 
 
 class ManifestError(ValueError):
@@ -132,6 +134,11 @@ def load_manifest(path):
             raise ManifestError(
                 '{}: truth_source must be one of {}'.format(
                     sample_id, ', '.join(TRUTH_SOURCES)))
+        role = entry.get('role', 'fit')
+        if role not in ROLES:
+            raise ManifestError(
+                '{}: role must be one of {}'.format(
+                    sample_id, ', '.join(ROLES)))
         parsed.append({
             'id': sample_id,
             'image': image,
@@ -143,6 +150,7 @@ def load_manifest(path):
                 None if entry.get('truth_yaw_deg') is None
                 else float(entry.get('truth_yaw_deg'))),
             'truth_source': source,
+            'role': role,
             'truth_sigma_mm': (
                 None if entry.get('truth_sigma_mm') is None
                 else float(entry.get('truth_sigma_mm'))),
@@ -282,6 +290,7 @@ def main(argv=None):
                            - 90.0)),
             'edge_rms_mm': edge_rms_mm,
             'truth_source': sample['truth_source'],
+            'role': sample['role'],
             'truth_sigma_mm': sigma_mm,
             'note': sample['note'],
         })
@@ -297,15 +306,32 @@ def main(argv=None):
         return 2
 
     truth_sigma_mm = max(row['truth_sigma_mm'] for row in rows)
-    raw = np.array([row['raw_m'] for row in rows])
-    truth = np.array([row['truth_m'] for row in rows])
+    fit_rows = [row for row in rows if row['role'] == 'fit']
+    holdout_rows = [row for row in rows if row['role'] == 'validation']
+    if len(fit_rows) < 2:
+        print('need at least 2 fit samples, got {}'.format(len(fit_rows)),
+              file=sys.stderr)
+        return 2
+    if len(fit_rows) < 3:
+        print('note: fewer than 3 fit samples; no model can be preferred',
+              file=sys.stderr)
+    raw = np.array([row['raw_m'] for row in fit_rows])
+    truth = np.array([row['truth_m'] for row in fit_rows])
     try:
         calibration = fit_plane_correction(raw, truth)
     except PlaneCalibError as error:
         print('cannot fit: {}'.format(error), file=sys.stderr)
         return 2
+    holdout = None
+    if holdout_rows:
+        holdout_raw = np.array([row['raw_m'] for row in holdout_rows])
+        holdout_truth = np.array([row['truth_m'] for row in holdout_rows])
+        translation_fit = calibration.fits.get('translation')
+        if translation_fit is not None:
+            holdout = evaluate_holdout(
+                translation_fit, holdout_raw, holdout_truth)
     model, reasons = recommend(
-        calibration.fits, truth_sigma_mm=truth_sigma_mm)
+        calibration.fits, truth_sigma_mm=truth_sigma_mm, holdout=holdout)
 
     report = {
         'schema': 'jcheng.perception.top_calib_report.v1',
@@ -321,6 +347,9 @@ def main(argv=None):
         'fits': {name: fit.to_dict()
                  for name, fit in calibration.fits.items()},
         'fit_errors': calibration.errors,
+        'fit_samples': [row['id'] for row in fit_rows],
+        'holdout_samples': [row['id'] for row in holdout_rows],
+        'holdout': None if holdout is None else holdout.to_dict(),
         'recommendation': {'model': model, 'reasons': reasons},
     }
     translation = calibration.fits.get('translation')
@@ -350,13 +379,13 @@ def main(argv=None):
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
 
-    print('sample          raw x,y          truth x,y        raw err  '
+    print('sample          role   raw x,y          truth x,y        raw err  '
           'registered  edge rms  yaw err')
     for row in rows:
         registered = row['registered_error_mm']
-        print('{:14s}  {:6.4f},{:6.4f}  {:6.4f},{:6.4f}  {:6.2f}  {:>10s}  '
-              '{:7.2f}  {:>7s}'.format(
-                  row['id'], row['raw_m'][0], row['raw_m'][1],
+        print('{:14s}  {:5s}  {:6.4f},{:6.4f}  {:6.4f},{:6.4f}  {:6.2f}  '
+              '{:>10s}  {:7.2f}  {:>7s}'.format(
+                  row['id'], row['role'][:5], row['raw_m'][0], row['raw_m'][1],
                   row['truth_m'][0], row['truth_m'][1], row['raw_error_mm'],
                   'n/a' if registered is None else '{:.2f}'.format(registered),
                   row['edge_rms_mm'],
@@ -379,6 +408,10 @@ def main(argv=None):
                   'n/a' if fit.loo_max_mm is None
                   else '{:.2f}'.format(fit.loo_max_mm)))
     print()
+    if holdout is not None:
+        print('holdout (translation fit): {} point(s), rms {:.2f} mm, '
+              'max {:.2f} mm'.format(
+                  holdout.samples, holdout.rms_mm, holdout.max_mm))
     print('recommendation: {}'.format(model))
     for reason in reasons:
         print('  - {}'.format(reason))

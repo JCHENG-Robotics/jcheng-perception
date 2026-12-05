@@ -224,11 +224,11 @@ def test_cli_offline_payload(tmp_path):
         cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)
     assert completed.returncode == 0, completed.stderr
     payload = json.loads(completed.stdout)
-    # The synthetic render is exact cell geometry; the CLI adds the registered
-    # top-camera working-plane bias (calib_top_x_bias_20261204).
-    assert abs(payload['center_m'][0] - (0.25 + 0.027)) < 0.003
+    # The synthetic render is exact cell geometry and no correction is
+    # registered (the +27 mm bias is not adopted), so the pose is raw.
+    assert abs(payload['center_m'][0] - 0.25) < 0.003
     assert abs(payload['center_m'][1] - 0.10) < 0.003
-    assert payload['view_bias_m'] == pytest.approx([0.027, 0.0, 0.0])
+    assert 'view_bias_m' not in payload
     assert abs(payload['dimensions_m'][0] - 0.128) < 0.003
     assert payload['depth_scale'] == pytest.approx(SCALE)
     assert payload['table_check']['scale'] == pytest.approx(SCALE, abs=0.01)

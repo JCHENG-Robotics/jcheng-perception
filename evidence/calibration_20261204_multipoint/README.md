@@ -226,3 +226,37 @@ extended poses needed to span the table.
    than measured.
 3. Pin the detector's effective edge height first (§2): 1.14 mm of x per mm
    of assumed height, currently ±5 mm of x uncertainty.
+
+## 9. Decision 2026-12-05: baseline restored, correction withdrawn
+
+Owner decision after §8: keep the original calibration baseline and do **not**
+adopt a global `+27 mm`; determine the edge height first; use a 9-fit +
+3-validation study with wrist-chain truth and independent physical
+references; revise the model gate; allow `inconclusive`.
+
+Implemented here:
+
+- `config/cell_piper_x.yaml`: the `view_bias` block is **removed**. The
+  top-camera edge is the untouched measured PnP matrix, and the detector
+  emits raw poses. `tcp_left` keeps its `f = +7 mm` (a different, physical
+  measurement).
+- `scripts/top_edge_height.py`: solves the height the edge fit effectively
+  measures from one independent truth point. On `slot2/color.png` with the
+  slot touch truth `(0.1938, 0.0023)`:
+  **h = 0.012 m, +-0.003 m (truth sigma 5 mm)**, x residual +2.4 mm, y
+  residual -9.6 mm, slope **1.84 mm of x per mm of height** at that point
+  (1.0-1.8 mm/mm across the sweep). Report: `edge_height_slot.json`.
+  The residual y does not vanish at any height, which is the independent
+  evidence that a y error source exists beyond the plane height.
+  The default stays 0.017 until a **known-height physical check** (a straight
+  edge of known height beside the tray) confirms the value: the dependence is
+  a property of the edge appearance, not of the ray geometry.
+- Model gate revised (`plane_calib.recommend`): residual gate
+  `max(3 mm, 2 sigma)`; a similarity needs >= 5 fit points and must beat the
+  translation by >= 1 sigma; validation points (`role: validation`) are
+  scored with `evaluate_holdout` and **veto** a model that fails them; every
+  other outcome is `inconclusive`, which is a legitimate result.
+- Study protocol: `docs/TOP_CALIB_MULTIPOINT.md` §0 - 9 fit + 3 validation
+  positions, wrist-chain truth (4.5/2.4/7.0 mm held-out) plus physical
+  references, real-machine motion only when the session's safety conditions
+  are met.

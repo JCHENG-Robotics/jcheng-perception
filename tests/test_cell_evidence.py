@@ -221,21 +221,59 @@ def test_top_extrinsic_matches_the_evidence():
     assert abs(residual.held_out_max_mm - worst_fold) <= 0.01
 
 
-def test_top_view_bias_is_registered():
-    """The top camera carries the 2026-12-04 working-plane x bias."""
+def test_top_camera_bias_is_not_adopted():
+    """The +27 mm working-plane bias is measured but deliberately not applied.
+
+    The 2026-12-04 multi-point check found the camera x error changes sign
+    across the table, so a constant offset is not supported. The edge must
+    stay the untouched measured baseline until the 9+3 study decides.
+    """
     cell = _registry()
-    bias = _edge(cell, 'camera_color_optical_frame').view_bias
-    assert bias is not None
-    assert bias.offset_m.tolist() == [WORKING_PLANE_X_BIAS_M, 0.0, 0.0]
-    assert bias.samples == 1
-    assert bias.verification == 'Partially verified'
-    assert bias.calibration_id == 'calib_top_x_bias_20261204'
-    assert 'calibration_20261204_working_plane' in bias.evidence
+    assert _edge(cell, 'camera_color_optical_frame').view_bias is None
+    record = (REPO_ROOT / 'evidence' / 'calibration_20261204_multipoint'
+              / 'README.md')
+    assert record.is_file()
+    assert 'not supported' in record.read_text(encoding='utf-8')
+
+
+def _biased_registry():
+    """A synthetic registry carrying a view bias (the parser path)."""
+    document = {
+        'schema': 'jcheng.perception.cell_frame.v1',
+        'cell': {'id': 'cell_test', 'root_frame': 'cell',
+                 'base_frame': 'base_link', 'basis': 'measured'},
+        'transforms': [
+            {'parent': 'cell', 'child': 'base_link', 'method': 'touch_points',
+             'calibration_id': 'calib_base_test', 'date': '2026-12-04',
+             'evidence': 'evidence/calibration_20261204_working_plane/README.md',
+             'verification': 'Unverified', 'matrix': np.eye(4).tolist()},
+            {
+            'parent': 'cell', 'child': 'camera_color_optical_frame',
+            'method': 'pnp_tag', 'calibration_id': 'calib_test',
+            'date': '2026-12-04',
+            'evidence': 'evidence/calibration_20261204_working_plane/README.md',
+            'verification': 'Partially verified',
+            'matrix': np.eye(4).tolist(),
+            'residual': {'translation_rms_mm': 0.3, 'rotation_rms_deg': 0.05,
+                         'held_out_max_mm': 0.6, 'samples': 88},
+            'view_bias': {
+                'offset_m': [0.027, 0.0, 0.0],
+                'sigma_m': [0.010, 0.010, 0.010],
+                'samples': 1, 'date': '2026-12-04',
+                'calibration_id': 'calib_top_x_bias_20261204',
+                'evidence':
+                    'evidence/calibration_20261204_working_plane/README.md',
+                'verification': 'Partially verified'},
+            },
+        ],
+    }
+    from jcheng_perception_core.cell_frame import parse_cell_frame
+    return parse_cell_frame(document)
 
 
 def test_view_bias_shifts_an_emitted_target():
     """Both the centre and the transform translation move; yaw is untouched."""
-    cell = _registry()
+    cell = _biased_registry()
     transform = np.eye(4)
     transform[:3, :3] = np.array([
         [0.0, -1.0, 0.0],
@@ -260,10 +298,9 @@ def test_view_bias_shifts_an_emitted_target():
 
 
 def test_view_bias_is_a_no_op_for_an_unbiased_frame():
-    cell = _registry()
     document = {'center_m': [0.1, 0.2], 'transform': np.eye(4).tolist()}
-    assert apply_view_bias(cell, 'wrist_camera_color_optical_frame', document) \
-        is document
+    assert apply_view_bias(_registry(), 'camera_color_optical_frame',
+                           document) is document
 
 
 def test_tcp_and_wrist_tools_match_the_evidence():

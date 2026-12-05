@@ -8,6 +8,23 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Top-camera correction withdrawn, baseline restored (2026-12-05): the
+  `+27 mm` `view_bias` measured on 2026-12-04 is **not adopted**. Three real
+  positions (seated slot, two flat poses) showed the camera x error changes
+  sign across the table (+7.7 mm at the slot, -11.4 mm in the far quadrant)
+  and the y error changes sign too, so a constant offset is not the right
+  model; the edge is the untouched measured PnP matrix again, and the
+  detector emits raw poses. `scripts/top_edge_height.py` solves the plane
+  height the edge fit effectively uses from one independent truth point
+  (slot: h = 0.012 +- 0.003 m at 1.8 mm of x per mm of height; default left
+  at 0.017 until a known-height physical check). The model-selection gate is
+  revised: fit/validation split (`role: validation`, scored with
+  `evaluate_holdout`), the residual gate is `max(3 mm, 2 sigma)`, a similarity
+  needs >= 5 fit points and must beat a translation by >= 1 sigma, a failing
+  validation set vetoes the model, and `inconclusive` is a valid result. The
+  agreed study is 9 fit + 3 validation positions with wrist-chain truth and
+  physical references where available (`docs/TOP_CALIB_MULTIPOINT.md`).
+
 - Multi-point top-camera calibration (2026-12-04): `scripts/top_calib_multipoint.py`
   fits identity / translation / similarity / affine plane corrections from
   4–6 known points and reports in-sample **and** leave-one-out residuals, so

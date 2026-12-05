@@ -207,9 +207,49 @@ def fit_plane_correction(raw, truth, models=MODELS):
     return PlaneCalibration(fits=fits, errors=errors)
 
 
+@dataclasses.dataclass(frozen=True)
+class Holdout:
+    """Independent points scored against one fitted model."""
+
+    model: str
+    samples: int
+    rms_mm: float
+    max_mm: float
+    errors_mm: tuple
+
+    def to_dict(self):
+        """Return a JSON-serialisable summary."""
+        return {
+            'model': self.model,
+            'samples': self.samples,
+            'rms_mm': self.rms_mm,
+            'max_mm': self.max_mm,
+            'errors_mm': list(self.errors_mm),
+        }
+
+
+def evaluate_holdout(fit, raw, truth):
+    """Score a fit on points it never saw."""
+    raw = _as_points(raw)
+    truth = _as_points(truth)
+    if raw.shape != truth.shape:
+        raise PlaneCalibError(
+            'raw and truth must have the same shape: {} vs {}'.format(
+                raw.shape, truth.shape))
+    predicted = fit.apply(raw)
+    errors = np.linalg.norm(predicted - truth, axis=1) * 1e3
+    return Holdout(
+        model=fit.model,
+        samples=len(errors),
+        rms_mm=float(np.sqrt(np.mean(errors ** 2))),
+        max_mm=float(errors.max()),
+        errors_mm=tuple(float(value) for value in errors),
+    )
+
+
 def recommend(fits, *, translation_max_mm=3.0, truth_sigma_mm=0.0,
               scale_tolerance=0.02, rotation_tolerance_deg=0.5,
-              loo_max_mm=5.0):
+              loo_max_mm=5.0, holdout=None, min_similarity_samples=5):
     """Return ``(model, reasons)`` for the simplest adequate model.
 
     ``truth_sigma_mm`` is the per-point uncertainty of the truth measurements.
@@ -223,6 +263,9 @@ def recommend(fits, *, translation_max_mm=3.0, truth_sigma_mm=0.0,
     """
     gate_mm = max(float(translation_max_mm), 2.0 * float(truth_sigma_mm))
     loo_gate_mm = max(float(loo_max_mm), 3.0 * float(truth_sigma_mm))
+    holdout_ok = True
+    if holdout is not None:
+        holdout_ok = holdout.max_mm <= gate_mm
     reasons = []
     translation = fits.get('translation')
     similarity = fits.get('similarity')
@@ -237,7 +280,7 @@ def recommend(fits, *, translation_max_mm=3.0, truth_sigma_mm=0.0,
             abs(similarity.scale - 1.0) <= scale_tolerance
         rotation_ok = similarity is None or \
             abs(similarity.rotation_deg) <= rotation_tolerance_deg
-        if scale_ok and rotation_ok:
+        if scale_ok and rotation_ok and holdout_ok:
             return 'translation', reasons + [
                 'worst translation residual {:.2f} mm <= {:.2f} mm'.format(
                     translation.max_mm, gate_mm),
@@ -253,11 +296,16 @@ def recommend(fits, *, translation_max_mm=3.0, truth_sigma_mm=0.0,
         reasons.append(
             'worst translation residual {:.2f} mm > {:.2f} mm'.format(
                 translation.max_mm, gate_mm))
+    if holdout is not None and not holdout_ok:
+        reasons.append(
+            'holdout worst {:.2f} mm > {:.2f} mm'.format(
+                holdout.max_mm, gate_mm))
     if similarity is not None and similarity.max_mm <= gate_mm and (
             similarity.loo_max_mm is None or
             similarity.loo_max_mm <= loo_gate_mm) and (
                 translation is None or
-                translation.max_mm - similarity.max_mm >= truth_sigma_mm):
+                translation.max_mm - similarity.max_mm >= truth_sigma_mm) and (
+                similarity.samples >= min_similarity_samples) and holdout_ok:
         return 'similarity', reasons + [
             'similarity worst {:.2f} mm, leave-one-out {:.2f} mm'.format(
                 similarity.max_mm,

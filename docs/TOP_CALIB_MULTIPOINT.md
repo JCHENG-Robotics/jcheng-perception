@@ -6,6 +6,23 @@ That is enough to pick at the point it was measured at, but it cannot answer
 whether the error is a constant offset or grows with position. This procedure
 answers that, and produces the numbers to replace or confirm the bias.
 
+## 0. The agreed study (2026-12-05)
+
+- **9 fit positions + 3 validation positions.** The validation points are
+  never used in the fit; they are scored by `evaluate_holdout` and can veto a
+  model (`role: validation` in the manifest).
+- **Reference measurement: multi-pose wrist chain** (2026-12-03 package,
+  held-out 4.5/2.4/7.0 mm), plus **independent physical references where
+  available** (the seated slot, and near-slot touch points where the URDF FK
+  is good to ~5 mm; *not* touches at extended arm poses).
+- **Baseline stays.** No global correction is deployed until the study
+  decides. The 2026-12-04 `+27 mm` `view_bias` is removed; the camera matrix
+  is the untouched measurement.
+- **`inconclusive` is a valid answer.** A report that says the data cannot
+  separate a translation from a similarity is a result, not a failure.
+- Real-machine motion only when the safety conditions for the session are
+  met; until then, offline analysis and static measurement.
+
 ## 1. What it decides
 
 | fitted model | meaning | what goes into the config |
@@ -105,7 +122,8 @@ python3 scripts/top_calib_multipoint.py \
     --out evidence/<run>/report.json
 ```
 
-Add `--grid-mm 16 --grid-step-mm 3` when the seeds are rough (the translucent
+Samples with `role: validation` are excluded from the fit and scored
+afterwards. Add `--grid-mm 16 --grid-step-mm 3` when the seeds are rough (the translucent
 grid tray needs the dense scan; a single seed only converges within ~2–3 mm).
 `--json` prints the full report instead of the table.
 
@@ -117,10 +135,18 @@ record.
 ## 5. Truth noise sets the gate
 
 No truth source here is millimetre-perfect: a seated slot is mechanically
-constrained (~1 mm), a hand-guided touch is worth a few millimetres, and the
-2026-11-30 four-point fit had 4.7 mm RMS. The recommendation therefore gates
-on `max(3 mm, 2 * truth_sigma_mm)` and only prefers a richer model when it
-improves the worst residual by at least one sigma. Set the sigma honestly:
+constrained (~1 mm), a wrist-chain fit is worth 4–7 mm, and a hand-guided
+touch 3–5 mm only near the slot pose (at extended poses it is 20–40 mm and
+must not be used — see the 2026-12-04 record). The gate is:
+
+- residual gate `max(3 mm, 2 * truth_sigma_mm)`;
+- a richer model must improve the worst fit residual by at least one sigma;
+- a **similarity needs at least 5 fit points** (two points always fit a
+  similarity exactly, which is not evidence);
+- the **validation points must pass the same gate**, or the model is
+  rejected;
+
+otherwise the answer is `inconclusive`. Set the sigma honestly:
 
 ```bash
 python3 scripts/top_calib_multipoint.py --samples ... --truth-sigma-mm 5

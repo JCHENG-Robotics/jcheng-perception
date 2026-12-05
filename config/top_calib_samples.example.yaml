@@ -6,6 +6,10 @@
 # before filling this in: a circular truth (a value that came from the top
 # camera) makes the whole fit meaningless.
 #
+# role is 'fit' (default) or 'validation'. The agreed design is 9 fit points
+# and 3 validation points, so the validation errors are scored on points the
+# model never saw.
+#
 # truth_sigma_mm is optional and per point: a seated slot is ~1 mm, a
 # hand-guided touch a few mm. The fit gates on max(3 mm, 2 x the largest
 # sigma) and only prefers a richer model when the improvement beats it.
@@ -23,6 +27,7 @@ samples:
     truth_m: [0.19908, 0.00044]
     truth_yaw_deg: 0.97
     truth_source: seated_slot
+    role: fit
     note: tray seated in the known slot
   - id: near_left
     image: evidence/<run>/top_near_left.png
@@ -31,6 +36,7 @@ samples:
     truth_m: [0.000, 0.000]
     truth_yaw_deg: 0.0
     truth_source: touch_point
+    role: fit
     note: replace truth_m with the measured cell position
   - id: mid
     image: evidence/<run>/top_mid.png
@@ -38,6 +44,7 @@ samples:
     seed_yaw_deg: 3.0
     truth_m: [0.000, 0.000]
     truth_source: wrist_view
+    role: fit
     note: replace truth_m with the measured cell position
   - id: far
     image: evidence/<run>/top_far.png
@@ -45,4 +52,7 @@ samples:
     seed_yaw_deg: -2.1
     truth_m: [0.000, 0.000]
     truth_source: touch_point
+    role: fit
     note: replace truth_m with the measured cell position
+  # ... nine fit points in total, then three independent validation points
+  #     (role: validation) that are not used for the fit.
