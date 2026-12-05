@@ -8,6 +8,12 @@ answers that, and produces the numbers to replace or confirm the bias.
 
 ## 0. The agreed study (2026-12-05)
 
+- **Two tray heights in the fit.** 6 fit positions with the tray flat on the
+  table (top 44 mm) and 3 with it on a riser (the four 39.4 mm blocks,
+  top 201.6 mm): at a single height the plane height `h` is degenerate with a
+  lateral translation, so `h` is fitted *together with* the lateral model
+  instead of being fixed first. The 3 validation positions are split across
+  both heights.
 - **9 fit positions + 3 validation positions.** The validation points are
   never used in the fit; they are scored by `evaluate_holdout` and can veto a
   model (`role: validation` in the manifest).

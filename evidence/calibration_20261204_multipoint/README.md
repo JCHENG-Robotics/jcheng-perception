@@ -260,3 +260,48 @@ Implemented here:
   positions, wrist-chain truth (4.5/2.4/7.0 mm held-out) plus physical
   references, real-machine motion only when the session's safety conditions
   are met.
+
+## 10. 2026-12-05 known-height attempt: what it proved and what it did not
+
+Setup: one 39.4 mm cube, then four of them stacked (157.6 mm) beside the tray;
+static frames only (`evidence/height_check_20261205/` once committed).
+
+**Proved (solid):**
+
+1. **The colour intrinsics are not the problem.** The Orbbec SDK reports
+   `fx = fy = 369.3, cx = 321.3, cy = 243.5` for the 640x480 colour stream,
+   consistent with `top_intrinsics_result.json` (366.5 / 369.2, 322.8 / 249.1).
+   No resolution or stream-scale mismatch.
+2. **`depth_scale = 0.8446` breaks the metric scale.** Metrically known
+   things measured through the depth channel come out ~16-18 % small:
+   tray width 108 mm (true 128), stack height 0.1320 m (true 0.1576), single
+   block 0.0325 m (true 0.0394) - ratios 0.844, 0.838, 0.825, i.e. exactly
+   the shim factor. The raw Y16 values are already millimetres; the +88 mm
+   table-plane offset that motivated the shim is more likely an
+   extrinsic-z / registration issue. Until the depth scale is re-derived
+   against a known size *without* losing the table plane, the depth channel
+   cannot be a height reference.
+3. **The vertical-parallax method needs more pixels than a 39 mm cube gives.**
+   The cube's front wall is ~8 px, the four-block column ~26 px (hand-read
+   from intensity profiles). The inverse projection itself is exact
+   (forward-then-inverse residual < 0.2 mm), but at 8-30 px a single-pixel
+   reading error is 5-20 % of the height. Worse, the observed spans came out
+   ~2.5x shorter than the model predicts for that image location, which could
+   not be explained without a controlled target; the numbers from this
+   experiment are therefore **not used** for any calibration change.
+
+**Consequences for the protocol (adopted):**
+
+- The plane height **cannot be pinned before the study**, because at one tray
+  height `h` and a lateral translation are degenerate (both shift every
+  detection by a constant). `h` becomes a **fitted parameter** of the 9+3
+  study, together with the translation/similarity choice.
+- To make `h` identifiable the study needs **two tray heights**: 6 positions
+  flat on the table (top 44 mm) and 3 positions on the four-block riser
+  (top 44 + 157.6 = 201.6 mm), with the 3 validation points mixed across both.
+- The riser only needs a caliper height (4 x 39.4 mm), not metrology grade,
+  because it enters as a known *offset*, not as an absolute scale.
+- The depth-scale finding above is tracked separately from the top-camera
+  work: it belongs to the depth path (`config/cell_piper_x_depth.yaml`), and
+  is the reason the depth channel is no longer used as a height reference
+  here.
