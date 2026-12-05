@@ -27,7 +27,12 @@ their original narrative order.
   `scripts/wrist_tray_truth.py` provides that reference measurement: it
   composes the working-range chain and the calibrated hand-eye from one wrist
   image plus the bus joints, fits the known rectangle, and warns when the pose
-  leaves the fitted band.
+  leaves the fitted band. `scripts/study_sample.py` composes one study sample
+  from a top frame, a wrist frame and the joints (wrist truth seeds the raw top
+  fit, height-aware so the two-height design converges), and
+  `docs/STUDY_9PLUS3_RUNBOOK.md` is the field runbook: 12 positions, commands,
+  abort rules and the decision table. The analysis still needs the
+  height-aware joint fit before its `view_bias` result can be applied.
 
 - Multi-point top-camera calibration (2026-12-04): `scripts/top_calib_multipoint.py`
   fits identity / translation / similarity / affine plane corrections from
