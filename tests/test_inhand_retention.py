@@ -15,8 +15,8 @@ import numpy as np
 import pytest
 
 cv2 = pytest.importorskip("cv2")
-if not hasattr(cv2, "aruco"):
-    pytest.skip("cv2.aruco is not available", allow_module_level=True)
+if not hasattr(cv2, "aruco") or not hasattr(cv2.aruco, "detectMarkers") or not hasattr(cv2.aruco, "drawMarker"):
+    pytest.skip("cv2.aruco detectMarkers/drawMarker is unavailable (opencv-contrib required)", allow_module_level=True)
 
 ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location("inhand_retention", ROOT / "scripts" / "inhand_retention.py")

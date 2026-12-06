@@ -18,7 +18,7 @@
 
 | File | Result |
 |---|---|
-| `pytest.txt` | **28 passed** — 21 feature-window tests + 7 synthetic ArUco image tests |
+| `pytest.txt` | **28 passed** locally — 21 feature-window tests + 7 synthetic ArUco image tests. The ArUco tests skip where `cv2.aruco.detectMarkers`/`drawMarker` is unavailable (the CI opencv-python build); the 21 core tests always run. |
 | `gate.txt` | `bash scripts/check_repo.sh` **pass** (full suite 412 passed, 2 skipped) |
 
 ## What this supports

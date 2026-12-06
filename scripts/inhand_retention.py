@@ -48,6 +48,11 @@ def detect_marker(image_path, tag_id):
     image = cv2.imread(str(image_path))
     if image is None:
         return {'found': False, 'error': f'cannot read {image_path}'}
+    if not hasattr(cv2.aruco, 'detectMarkers'):
+        return {
+            'found': False,
+            'error': 'cv2.aruco.detectMarkers is unavailable; install opencv-contrib',
+        }
     dictionary = cv2.aruco.getPredefinedDictionary(DICTIONARY)
     corners, ids, _ = cv2.aruco.detectMarkers(image, dictionary)
     if ids is None:

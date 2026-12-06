@@ -121,7 +121,10 @@ to `retained` / `not_retained` / `unknown` without turning `occluded` or
 
 - `tests/test_retention_observer.py`: 21 synthetic feature-window tests.
 - `tests/test_inhand_retention.py`: 7 synthetic ArUco image tests (generated
-  markers, not camera frames).
+  markers, not camera frames). They skip automatically where
+  `cv2.aruco.detectMarkers`/`drawMarker` is unavailable (the CI
+  opencv-python build lacks the contrib module); the 21 feature-window
+  tests always run.
 - `evidence/20261206_retention_observer/`: pytest log and the synthetic-only
   statement.
 - **No real slip accuracy, no real object detection, no hardware run.**
