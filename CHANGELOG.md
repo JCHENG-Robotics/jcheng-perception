@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Offline object-retention observer (2026-12-06):
+  `jcheng_perception_core.retention` classifies a time-ordered feature window
+  as HELD / NOT_HELD / SLIPPING / OCCLUDED / UNKNOWN / INVALID without a camera,
+  device or motion path. The ArUco acquisition helper
+  `scripts/inhand_retention.py` turns an image sequence into features. The
+  evidence is synthetic-only (28 tests); no real slip accuracy is claimed and
+  no labelled PiPER in-hand sequence exists. See
+  `docs/RETENTION_OBSERVABILITY.md` and
+  `evidence/20261206_retention_observer/`.
+
 - Documentation sync (2026-12-06): README, ROADMAP and ACCEPTANCE record the
   2026-12-04 midline-anchored slot fit, the classical wrist tray/slot corner
   detection and edge-fit refinement, the 2026-12-05 labelme tray-pose chain and
