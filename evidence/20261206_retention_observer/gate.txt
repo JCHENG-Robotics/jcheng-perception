@@ -1,0 +1,27 @@
+== documentation set ==
+ok
+== compile ==
+ok
+== unit tests ==
+........................................................................ [ 17%]
+........................................................................ [ 34%]
+.............................ss......................................... [ 52%]
+........................................................................ [ 69%]
+........................................................................ [ 86%]
+......................................................                   [100%]
+412 passed, 2 skipped in 25.89s
+== detector mock smoke ==
+ok
+== simulation ==
+frames: 100  target presence: 100.0%
+external_only      n=100 rmse=0.59 mm p95=1.04 mm max=1.16 mm
+wrist_only         n=100 rmse=0.54 mm p95=0.50 mm max=1.50 mm
+fused              n= 85 rmse=0.58 mm p95=0.66 mm max=1.94 mm
+occlusion_window   n= 10 rmse=0.75 mm p95=1.29 mm max=1.94 mm
+phases: {'ACQUIRE': 2, 'FINE': 98}
+drop recheck: {'phase': 'DROP_RECHECK', 'recheck_required': True, 'weights': {'d435i_ext': 1.0}}
+== ore scene selftest ==
+libpng error: Read Error
+ok
+== no model weights in the tree ==
+ok

@@ -87,6 +87,7 @@ from .time_buffer import (
     link_stalled,
     uplink_allowed,
 )
+from .retention import RetentionConfig, RetentionFrame, RetentionResult, observe
 from .tracking import Track, TrackManager
 from .types import (
     CameraHealth,
@@ -192,6 +193,10 @@ __all__ = [
     'projection_homography',
     'rectangle_corners',
     'rectangle_rotation',
+    'RetentionConfig',
+    'RetentionFrame',
+    'RetentionResult',
+    'observe',
     'quaternion_from_matrix',
     'quaternion_slerp',
     'quaternion_yaw',
