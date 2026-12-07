@@ -67,7 +67,7 @@ target pose for the arm planner.
 > clock-domain/quality registry are offline additions; the cell hand-eye
 > record remains **Partially verified** and the wrist raw depth scale stays
 > Unverified.
-> **Fixed-cell wrist and K27 (2026-12-03):** the wrist depth path was audited
+> **Fixed-cell wrist and JCR-MMR-002 (2026-12-03):** the wrist depth path was audited
 > and two defects fixed (an out-of-frame corner is now NaN instead of a wrapped
 > slice, and the fallback deprojects undistorted corners). The tray depth path
 > now fits a 7x7 inset top plane instead of gating on corner heights, and a view
@@ -80,7 +80,7 @@ target pose for the arm planner.
 > two-view 15 mm bound is still unmet, so the wrist metric stays **Unverified**
 > and top-primary stands. The independent operator camera-preview service was
 > retired: the producer is now the only camera owner and the colour profile
-> falls back MJPG -> RGB -> YUYV. The K27 bottle-brand detector (two-stage
+> falls back MJPG -> RGB -> YUYV. The JCR-MMR-002 bottle-brand detector (two-stage
 > YOLO-World + DINOv2/HSV) is documented as a **config/reference profile only**
 > under ADR 0005: Ultralytics YOLO-World is **AGPL-3.0**, the detector stays
 > optional and non-default, no weights or brand reference images are in git, and
@@ -368,7 +368,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 > adapter trajectory. These are static calibration records, not a runtime TF
 > publisher, and the poses remain advisory.
 
-### 7.3 Fixed-cell wrist follow-up and K27 profile (2026-12-03)
+### 7.3 Fixed-cell wrist follow-up and JCR-MMR-002 profile (2026-12-03)
 
 | Item | Result |
 |---|---|
@@ -378,7 +378,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Wrist re-capture | Three commanded poses; poses B/C captured. The depth path is active at pose C (sigma 0.0022, z 12.2 mm) but the wrist-to-top distance is **59-69 mm** (vs 52.6 mm for the fallback) and the residual direction changes with the pose. **Negative result:** the depth plane fit is not the dominant residual; the j4 58-74 deg kinematic gap is the next lead. `evidence/wrist_capture_20261203/` |
 | Kinematic package, j4 band | Six poses at j4 65-89 deg plus a second board placement at j4 57-62 deg, merged to 16 poses with a recorded board alignment; board spread 4.31 mm (0.62 deg), leave-one-out max 4.82 mm (0.92 deg); `--board-base` anchors the fit to 17 parameters. j4 55-56 deg is still extrapolation. `evidence/kinematic_20261203/` |
 | Operator camera preview | Retired. The perception producer is the only process that opens the cameras; with `--preview-jpeg` it publishes `<top\|wrist>.jpg` copies and other tools read those copies. Colour profile falls back MJPG -> RGB -> YUYV. One producer per run; never share a USB hub with the CAN adapters |
-| K27 bottle-brand detector | **Documentation/config only, not a runtime default.** Two-stage YOLO-World (open-vocabulary) + DINOv2/HSV brand check, `imgsz=1280`, `conf/iou 0.2/0.5`; known weaknesses include 2 reference images per brand and an untested negative set. Ultralytics **AGPL-3.0**; no weights/reference images in git; `1015` dataset internal-only (`consent: not recorded`, `redistribution: none`); legal sign-off before any runtime use. `docs/K27_BOTTLE_BRAND.md`, `docs/adr/0005-promptable-detector-licence-boundary.md`, `config/k27_bottle_brand.yaml` |
+| JCR-MMR-002 bottle-brand detector | **Documentation/config only, not a runtime default.** Two-stage YOLO-World (open-vocabulary) + DINOv2/HSV brand check, `imgsz=1280`, `conf/iou 0.2/0.5`; known weaknesses include 2 reference images per brand and an untested negative set. Ultralytics **AGPL-3.0**; no weights/reference images in git; `1015` dataset internal-only (`consent: not recorded`, `redistribution: none`); legal sign-off before any runtime use. `docs/JCR-MMR-002_BOTTLE_BRAND.md`, `docs/adr/0005-promptable-detector-licence-boundary.md`, `config/jcr-mmr-002_bottle_brand.yaml` |
 
 > The 2026-12-03 wrist work is camera-only and adds no motion command. Top-primary
 > (top weight 1.0 / wrist 0) remains the servo decision; the wrist metric stays
@@ -400,7 +400,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 - **No model weights in the repository**: see
   [MODEL_ITERATION.md](docs/MODEL_ITERATION.md) and
   [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
-- **No AGPL detector in the runtime**: the K27 YOLO-World profile is optional,
+- **No AGPL detector in the runtime**: the JCR-MMR-002 YOLO-World profile is optional,
   non-default and documented only; no weights or brand reference images are
   committed, and any runtime/service use needs legal sign-off or a commercial
   Ultralytics licence (ADR 0005).

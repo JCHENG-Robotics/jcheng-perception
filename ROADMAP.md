@@ -24,7 +24,7 @@
 > j4 58-74 deg kinematic gap is the next lead; the 16-pose kinematic package
 > (board spread 4.31 mm, leave-one-out 4.82 mm) does not yet meet the P3 15 mm
 > two-view bound. The operator camera preview was retired (the producer is the
-> only camera owner; MJPG -> RGB -> YUYV colour fallback). The K27 bottle-brand
+> only camera owner; MJPG -> RGB -> YUYV colour fallback). The JCR-MMR-002 bottle-brand
 > detector is a documentation/config profile only under ADR 0005: Ultralytics
 > YOLO-World is **AGPL-3.0**, the detector is optional and non-default, no
 > weights or reference images are in git, the `1015` dataset is internal-only,
@@ -69,7 +69,7 @@
 | Wrist depth audit and tray-plane fix | Complete, offline + camera-only L5 (2026-12-03): corner-sample and undistorted-fallback defects fixed; 7x7 inset tray-top plane fit; no usable plane rejects the view. Re-capture is a **negative** result (59-69 mm, pose-dependent) | `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`; `evidence/two_view_20261203/` |
 | Wrist kinematic package, j4 working band | Partial (2026-12-03): 16 board poses (six at j4 65-89, three at j4 57-62 via a second placement), board spread 4.31 mm / LOO 4.82 mm; `--board-base` anchoring; j4 55-56 deg extrapolated; P3 two-view re-test still fails | `config/wrist_kinematics_piper_x.yaml`; `docs/KINEMATIC_CALIBRATION.md`; `evidence/kinematic_20261203/` |
 | Operator camera preview retirement | Complete, offline (2026-12-03): independent preview service removed; producer is the only camera owner; `--preview-jpeg` taps; MJPG -> RGB -> YUYV fallback | `CHANGELOG.md`; producer tests |
-| K27 bottle-brand detector | Documented only, non-default (2026-12-03): YOLO-World + DINOv2/HSV profile, parameters, weaknesses and dataset rights; **AGPL-3.0**, no weights/reference images in git, internal-only `1015`, legal sign-off before runtime | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
+| JCR-MMR-002 bottle-brand detector | Documented only, non-default (2026-12-03): YOLO-World + DINOv2/HSV profile, parameters, weaknesses and dataset rights; **AGPL-3.0**, no weights/reference images in git, internal-only `1015`, legal sign-off before runtime | `docs/JCR-MMR-002_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/jcr-mmr-002_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
 | Offline tray-corner benchmark | Complete, offline (2026-12-02): 90-frame labelled benchmark; keypoint models 4.6-5.0 px median (P1 not met); seg + known-rectangle edge fit stays the pose source | `scripts/eval_track.py`; `evidence/eval_track_20261202/` |
 | D18 hand-eye qualification gate | Complete, offline (2026-12-02): a `valid`/`deployable` claim needs a qualified record and evidence receipt | `docs/HANDEYE-QUALIFICATION.md`; `tests/test_handeye_qualification.py` |
 | R5 clock-domain and timestamp-quality registry | Complete, offline (2026-12-02): three clock domains, four quality levels, affine mapping and fail-closed budget checks | `jcheng_perception_core/clock_quality.py`; `docs/TIME_QUALITY.md` |
