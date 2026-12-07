@@ -17,7 +17,7 @@
 > and the offline ore-scene S0/S1 pipeline. The 2026-12-03 additions are the
 > wrist depth audit and tray-plane fix, the three-pose wrist re-capture (a
 > negative result), the j4-band kinematic package extension, the operator
-> camera-preview retirement and the K27 bottle-brand documentation/AGPL
+> camera-preview retirement and the JCR-MMR-002 bottle-brand documentation/AGPL
 > boundary (docs/config only). The 2026-12-04/05 additions are the midline-
 > anchored slot fit (target `(0.19905, 0.00248)` m, yaw `0.973°`), the classical
 > wrist tray/slot corner detection and edge-fit refinement, the labelme
@@ -66,7 +66,7 @@
 | Wrist depth audit and tray-plane fix | `tests/test_servo_observation.py`; three-pose camera-only re-capture | L1 + L5 (camera only) | **negative** — the depth path engages (sigma 0.0022, z 12.2 mm at pose C) but the wrist-to-top distance is 59-69 mm (vs 52.6 mm fallback) and the residual follows the pose; the P3 15 mm bound is still unmet | `docs/WRIST_DEPTH_AUDIT.md`; `evidence/wrist_capture_20261203/`; `evidence/two_view_20261203/` |
 | j4-band kinematic package | 16 fixed-board poses, second board placement mapped by `board_alignment.json` | L5 (commanded motion, camera only) | **partial** — board spread 4.31 mm (0.62 deg), leave-one-out max 4.82 mm (0.92 deg); j4 55-56 deg still extrapolated; P3 two-view re-test not passed | `config/wrist_kinematics_piper_x.yaml`; `evidence/kinematic_20261203/` |
 | Operator camera preview retirement | producer-only camera ownership; `--preview-jpeg` tap; MJPG -> RGB -> YUYV | L1 | pass, offline — the independent preview service and its tests are removed; other tools read the tap copies | `CHANGELOG.md`; `tests/test_servo_observation.py`; producer tests |
-| K27 bottle-brand detector profile | docs/config only | L0 | documented, **not a runtime gate** — YOLO-World (AGPL-3.0) + DINOv2/HSV profile, no weights or reference images, internal-only dataset, ADR 0005 licence boundary | `docs/K27_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/k27_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
+| JCR-MMR-002 bottle-brand detector profile | docs/config only | L0 | documented, **not a runtime gate** — YOLO-World (AGPL-3.0) + DINOv2/HSV profile, no weights or reference images, internal-only dataset, ADR 0005 licence boundary | `docs/JCR-MMR-002_BOTTLE_BRAND.md`; `docs/adr/0005-promptable-detector-licence-boundary.md`; `config/jcr-mmr-002_bottle_brand.yaml`; `LICENSE-REVIEW.md` |
 | Midline-anchored slot fit | `scripts/slot_target.py` on the seated-tray capture | L1 + L5 (single seated image) | **partial** — long sides anchored on the tray silhouette centre; target `(0.19905, 0.00248)` m, yaw `0.973°`; free fit still 10.8 mm narrow, so a bias correction, not accuracy | `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/`; `tests/test_slot_target.py` |
 | Wrist tray/slot corners and edge fit | synthetic refine at 0/15/-25/40 deg, perturbed seed; known rectangle + blank frame | L1 | pass, offline — seeded four-line fit returns the seed when implausible; <4 px on the synthetic cases; pixels only, no metric claim | `scripts/refine_corners.py`; `scripts/wrist_tray_corners.py`; `scripts/detect_corners.py`; `tests/test_refine_corners.py`; `tests/test_wrist_tray_corners.py` |
 | labelme tray-pose dataset and target | `labelme_to_yolo_pose.py`, `labelme_to_target.py`, `pose_to_target.py` | L1 (offline; dataset external) | pass, offline — 39 frames val pose mAP50 0.995, centre 1.8 px median, grasp 6.5 px, yaw 6.9 deg; **same-session split only**, not cross-session accuracy; drafts are 5-18 px from human labels | `docs/LABELME_TRAY_POSE.md`; `tests/test_labelme_tray_pose.py` |
@@ -142,7 +142,7 @@
 | Fused top+wrist servo on hardware | Only top-only camera shadow runs exist; the wrist view was rejected with the arm parked at zero, and the wrist raw depth scale is Unverified | The dual-view accuracy and the wrist metric scale are unproven |
 | Wrist two-view metric after the 2026-12-03 re-capture | The depth path is active but measures 59-69 mm across poses (worse than the 52.6 mm fallback) and the residual follows the pose | The P3 15 mm bound is unmet; the wrist stays advisory (top-primary) |
 | j4 58-74 deg kinematic model | The 16-pose package improves the board fit (4.31 mm spread) but the P3 two-view re-test has not passed; j4 55-56 deg is extrapolated | The wrist FK in the servo band is not validated |
-| K27 bottle-brand detector accuracy/licence | Documentation/config only; no weights, no reference images, no runtime import, internal-only dataset | Detection quality is unmeasured and AGPL/commercial licensing is unresolved |
+| JCR-MMR-002 bottle-brand detector accuracy/licence | Documentation/config only; no weights, no reference images, no runtime import, internal-only dataset | Detection quality is unmeasured and AGPL/commercial licensing is unresolved |
 | Servo tracker in a closed loop | The tracker is offline/shadows only; prediction wins only on a constant-velocity simulation and holds beat extrapolation on a start-stop sweep | Control must gate on `source_age_s <= 0.25`; no closed-loop claim |
 | Keypoint tray pose | The YOLO11n-pose models are 4.6-5.0 px median, above the 1 px P1 criterion, with 68 training frames and a low-contrast rim | Keypoints stay a coarse seed/tracker, not a pose source |
 | Moving-target object identity | The 10 Hz shadow run saved no in-motion frame; identity is inferred from trajectory smoothness | The moving-target result is a consistency check, not a tracked-identity claim |
@@ -178,7 +178,7 @@
 - The 2026-12-03 wrist re-capture is a negative metric result: the depth path
   engages but the two-view residual is 59-69 mm and pose-dependent. It does not
   establish the wrist as a metric view.
-- The K27 detector profile adds no runtime path, weights or reference images.
+- The JCR-MMR-002 detector profile adds no runtime path, weights or reference images.
   Ultralytics YOLO-World is AGPL-3.0 and needs legal sign-off or a commercial
   licence before any runtime/service use; the `1015` dataset is internal-only.
 - The systemd split stack was installed and observed on the robot on

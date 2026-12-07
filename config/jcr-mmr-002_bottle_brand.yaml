@@ -1,10 +1,10 @@
-# K27 bottle-brand detector profile.
+# JCR-MMR-002 bottle-brand detector profile.
 #
-# Documentation/config only: this file records the parameters of the K27
+# Documentation/config only: this file records the parameters of the JCR-MMR-002
 # two-stage detector. It is NOT a runtime default, and it does not ship weights.
-# See docs/K27_BOTTLE_BRAND.md and docs/adr/0005-promptable-detector-licence-boundary.md.
-schema: jcheng.perception.k27_bottle_brand.v1
-id: k27_bottle_brand_20261203
+# See docs/JCR-MMR-002_BOTTLE_BRAND.md and docs/adr/0005-promptable-detector-licence-boundary.md.
+schema: jcheng.perception.jcr-mmr-002_bottle_brand.v1
+id: jcr-mmr-002_bottle_brand_20261203
 status: reference
 licence:
   backend: AGPL-3.0 (Ultralytics)
@@ -43,7 +43,7 @@ dataset:
   frames: 20652
   rights: internal-only
 notes:
-  - "The 1015 dataset is already imported as k27-20261015-dualarm-41; do not copy it again."
+  - "The 1015 dataset is already imported as jcr-mmr-002-20261015-dualarm-41; do not copy it again."
   - "The brand reference images have no recorded provenance; do not redistribute them."
-  - "The offline detector is detector.py (a port of stream.py) in the 5090 K27-Agent tree."
+  - "The offline detector is detector.py (a port of stream.py) in the 5090 JCR-MMR-002-Agent tree."
   - "Ultralytics weights and code are AGPL-3.0; this profile is optional and non-default."

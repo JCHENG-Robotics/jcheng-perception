@@ -47,7 +47,7 @@ Candidate deep backends were reviewed but **not added**:
 | SAM 2 / SAM 2.1 | Apache-2.0 | Apache-2.0 | S1.5 candidate; 6 GB not yet measured |
 | MobileSAM | Apache-2.0 | Apache-2.0 | S1.5 alternative |
 | YOLO-seg (Ultralytics) | AGPL-3.0 | AGPL-3.0 | existing optional runtime; not a default |
-| YOLO-World (Ultralytics), K27 bottle brand | AGPL-3.0 | AGPL-3.0 | docs/config only; optional, non-default; weights user-supplied; legal sign-off before runtime |
+| YOLO-World (Ultralytics), JCR-MMR-002 bottle brand | AGPL-3.0 | AGPL-3.0 | docs/config only; optional, non-default; weights user-supplied; legal sign-off before runtime |
 | Mask R-CNN (Detectron2) | Apache-2.0 | CC BY-SA 3.0 | research only; share-alike weights |
 | Mask2Former | MIT | CC BY-NC 4.0 | research only; non-commercial weights |
 | FastSAM | AGPL-3.0 | AGPL-3.0 | not used |
@@ -56,9 +56,9 @@ Candidate deep backends were reviewed but **not added**:
 | AnyGrasp | closed binary + machine-bound license | proprietary | not used |
 | Contact-GraspNet | `License.pdf`, terms unverified | unverified | not used; ≥8 GB inference |
 
-The K27 bottle-brand record ([docs/K27_BOTTLE_BRAND.md](docs/K27_BOTTLE_BRAND.md))
+The JCR-MMR-002 bottle-brand record ([docs/JCR-MMR-002_BOTTLE_BRAND.md](docs/JCR-MMR-002_BOTTLE_BRAND.md))
 adds no weights or reference images to the tree. Its brand reference images and
-the Fubin `1015` annotations are internal-only; redistribution is not recorded.
+the Owner-Teleop `1015` annotations are internal-only; redistribution is not recorded.
 See [ADR 0005](docs/adr/0005-promptable-detector-licence-boundary.md).
 
 Any future weight must be recorded here with origin, SHA-256, license and export

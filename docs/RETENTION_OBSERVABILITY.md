@@ -37,7 +37,7 @@ answer "still held".
 | 2026-12-01 tray retry | `jcheng-system` `.../20261201_tray_retry_pick_place/` | post-sag/release/after-place crops; the place failed | Failure stills | No in-hand sequence; no label for the moment of slip |
 | 2026-12-05 top/side session | `servo_session/runs_20261205/` | top and side frames, labelme annotations, slot/side references | Side down/not-down; top tray pose | No in-hand sequence, no tag images, no slip labels |
 | 2026-12-05 labelme | `servo_session/labelme_*_20261205/` | tray/slot annotations | Alignment, not retention | No object-in-gripper labels |
-| K27/AR5 corpus | `jcheng-learning/runs/historical-experience-mining/HXM-20261202/`; 978 episodes / 565k frames (video on the Orin) | AR5/K27 teleop episodes | Temporal logic and a future cross-embodiment test | Not PiPER; no in-hand label; cross-embodiment, not a transfer |
+| JCR-MMR-002/AR5 corpus | `jcheng-learning/runs/historical-experience-mining/HXM-20261202/`; 978 episodes / 565k frames (video on the Orin) | AR5/JCR-MMR-002 teleop episodes | Temporal logic and a future cross-embodiment test | Not PiPER; no in-hand label; cross-embodiment, not a transfer |
 | Own-real PiPER | `jcheng-learning` native dataset runs | action/state episodes; camera calibration bundle | A future observation source | No retention label; no synchronized wrist/top sequence in this workspace |
 
 **Conclusion:** there is no labelled PiPER in-hand sequence and no real slip

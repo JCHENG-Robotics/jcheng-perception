@@ -2,19 +2,19 @@
 
 - Status: **proposed**, 2026-12-03
 - Date: 2026-12-03
-- Related: [K27 bottle-brand detector](../K27_BOTTLE_BRAND.md), [LICENSE-REVIEW](../../LICENSE-REVIEW.md)
+- Related: [JCR-MMR-002 bottle-brand detector](../JCR-MMR-002_BOTTLE_BRAND.md), [LICENSE-REVIEW](../../LICENSE-REVIEW.md)
 
 ## Context
 
-The K27 bottle-brand detector uses Ultralytics **YOLO-World** for the first
+The JCR-MMR-002 bottle-brand detector uses Ultralytics **YOLO-World** for the first
 stage (open-vocabulary detection) and DINOv2/HSV for the brand check. The
 detector is useful, but Ultralytics is **AGPL-3.0** for both its code and the
 distributed `yolov8*-worldv2.pt` weights, and the vendor's stated position is
 stricter than ordinary library use. This repository already treats Ultralytics
-as an optional GPU backend, never a default, and never commits weights. The K27
+as an optional GPU backend, never a default, and never commits weights. The JCR-MMR-002
 work adds a second, standalone use of the same dependency.
 
-The K27 dataset (`1015`, Fubin-collected) is internal-only: consent is not
+The JCR-MMR-002 dataset (`1015`, Owner-Teleop-collected) is internal-only: consent is not
 recorded and redistribution is not permitted. The brand reference images have no
 recorded provenance and look like vendor packshots.
 
@@ -24,8 +24,8 @@ recorded provenance and look like vendor packshots.
    into the perception runtime and this repository does not import Ultralytics
    for it.
 2. This repository carries only the algorithm/parameter documentation and the
-   config profile ([K27_BOTTLE_BRAND.md](../K27_BOTTLE_BRAND.md),
-   [k27_bottle_brand.yaml](../../config/k27_bottle_brand.yaml)); no weights and
+   config profile ([JCR-MMR-002_BOTTLE_BRAND.md](../JCR-MMR-002_BOTTLE_BRAND.md),
+   [jcr-mmr-002_bottle_brand.yaml](../../config/jcr-mmr-002_bottle_brand.yaml)); no weights and
    no reference images enter git.
 3. The optional offline annotation code lives in `jcheng-learning` as an `annot`
    extra with lazy imports, after the licence decision closes. It is not a
@@ -40,11 +40,11 @@ recorded provenance and look like vendor packshots.
 
 ## Consequences
 
-- The perception runtime stays independent of AGPL code; the K27 detector is a
+- The perception runtime stays independent of AGPL code; the JCR-MMR-002 detector is a
   documented, opt-in path.
-- The K27 annotation pipeline is reproducible only with a user-supplied
+- The JCR-MMR-002 annotation pipeline is reproducible only with a user-supplied
   Ultralytics install and weights; the operator is responsible for the licence.
-- The K27 evidence (detection parameters, weaknesses, dataset rights) is
+- The JCR-MMR-002 evidence (detection parameters, weaknesses, dataset rights) is
   recorded without shipping restricted material.
 - If the legal review rejects AGPL, the detector must be replaced by an
   Apache-2.0 detector or kept entirely outside the ecosystem.
@@ -66,5 +66,5 @@ recorded provenance and look like vendor packshots.
 - [`reports/20261126-ultralytics-repository-review.md`](https://github.com/JCHENG-Robotics/jcheng-research/blob/main/reports/20261126-ultralytics-repository-review.md)
 - [`LICENSE-REVIEW.md`](../../LICENSE-REVIEW.md) — Ultralytics AGPL row and the
   weight policy.
-- 5090 `~/PycharmProjects/K27-Agent/` — `YOLO-World/stream.py`,
-  `k27_agent/offline_annot/detector.py`, `HANDOFF_5090.md`.
+- 5090 `~/PycharmProjects/JCR-MMR-002-Agent/` — `YOLO-World/stream.py`,
+  `jcr-mmr-002_agent/offline_annot/detector.py`, `HANDOFF_5090.md`.
