@@ -39,6 +39,10 @@
 > supervised adapter trajectory, and the cell/TCP/top-camera and depth work was
 > hand-guided or static.
 
+## Offline retention observer (2026-12-07)
+
+The [2026-12-06 evidence](evidence/20261206_retention_observer/README.md) records 28 local synthetic tests passing (21 feature-window and 7 generated-marker tests). No real objects, camera acquisition or robot session were evaluated.
+
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |

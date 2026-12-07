@@ -118,6 +118,10 @@ target pose for the arm planner.
 
 ---
 
+## Offline retention observer (2026-12-07)
+
+An [offline retention observer](evidence/20261206_retention_observer/README.md) classifies synthetic feature windows and generated ArUco images.
+
 ## 1. Why this split
 
 | Constraint | Design response |
