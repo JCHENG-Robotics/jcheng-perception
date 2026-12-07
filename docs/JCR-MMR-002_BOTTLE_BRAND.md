@@ -1,17 +1,17 @@
-# K27 bottle-brand detector (YOLO-World + DINOv2)
+# JCR-MMR-002 bottle-brand detector (YOLO-World + DINOv2)
 
 - **Type**: reference/planning record; **not** a runtime default
 - **Date**: 2026-12-03
-- **Source**: 5090 `~/PycharmProjects/K27-Agent/` (`YOLO-World/stream.py`,
-  `YOLO-World/diag.py`, `YOLO-World/add_neg.py`, `k27_agent/offline_annot/detector.py`)
+- **Source**: 5090 `~/PycharmProjects/JCR-MMR-002-Agent/` (`YOLO-World/stream.py`,
+  `YOLO-World/diag.py`, `YOLO-World/add_neg.py`, `jcr-mmr-002_agent/offline_annot/detector.py`)
 - **Related**: [ADR 0005](adr/0005-promptable-detector-licence-boundary.md),
-  [config/k27_bottle_brand.yaml](../config/k27_bottle_brand.yaml)
+  [config/jcr-mmr-002_bottle_brand.yaml](../config/jcr-mmr-002_bottle_brand.yaml)
 - **Status**: documentation/config only. The detector code is **not** in this
   repository; no weights or reference images are copied.
 
 ## 1. What it does
 
-Two-stage, promptable bottle detection for the K27 pick task:
+Two-stage, promptable bottle detection for the JCR-MMR-002 pick task:
 
 1. **Open-vocabulary detection** with Ultralytics **YOLO-World**
    (`yolov8m-worldv2.pt` for quality, `yolov8s-worldv2.pt` for speed) at
@@ -57,7 +57,7 @@ parquet).
   [`reports/20261126-ultralytics-repository-review.md`](https://github.com/JCHENG-Robotics/jcheng-research/blob/main/reports/20261126-ultralytics-repository-review.md).
 - The detector therefore stays an **optional, non-default** path. No weights
   enter git; the operator supplies them under the AGPL or a commercial licence.
-- The K27 dataset (`1015`, Fubin-collected) is internal-only: `consent: not
+- The JCR-MMR-002 dataset (`1015`, Owner-Teleop-collected) is internal-only: `consent: not
   recorded`, `redistribution: none`. Annotation outputs inherit that.
 - This repository contains only the algorithm/parameter documentation and the
   config profile. The optional code lives in `jcheng-learning` as an `annot`
@@ -68,8 +68,8 @@ parquet).
 
 - [ADR 0005](adr/0005-promptable-detector-licence-boundary.md) — the licence
   boundary decision.
-- [config/k27_bottle_brand.yaml](../config/k27_bottle_brand.yaml) — the
+- [config/jcr-mmr-002_bottle_brand.yaml](../config/jcr-mmr-002_bottle_brand.yaml) — the
   documented parameters.
-- `jcheng-research` `references/system/k27-agx-docs.md` and
-  `reports/20261203-k27-instruction-grasp-absorption.md` — the K27-AGX delivery
+- `jcheng-research` `references/system/jcr-mmr-002-agx-docs.md` and
+  `reports/20261203-jcr-mmr-002-instruction-grasp-absorption.md` — the JCR-MMR-002-AGX delivery
   and instruction-grasp evidence (sanitized).

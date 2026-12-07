@@ -47,7 +47,7 @@
 
 There is no labelled PiPER in-hand sequence in the workspace. The 2026-12-01
 pick/place evidence has stills, the 2026-12-05 session has top/side stills, and
-the K27/AR5 corpus is a different embodiment without in-hand labels. A real
+the JCR-MMR-002/AR5 corpus is a different embodiment without in-hand labels. A real
 retention/slip result needs a supervised capture with independent labels.
 
 ## Reproduce

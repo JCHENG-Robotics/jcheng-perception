@@ -61,7 +61,7 @@ their original narrative order.
   container is frozen and no longer CI-gated; it must be rebuilt on Jazzy
   before any new edge deployment. No package code changed.
 
-- K27 bottle-brand detector documented (2026-12-03): `docs/K27_BOTTLE_BRAND.md`
+- JCR-MMR-002 bottle-brand detector documented (2026-12-03): `docs/JCR-MMR-002_BOTTLE_BRAND.md`
   records the two-stage YOLO-World + DINOv2/HSV reference profile, its
   parameters (imgsz 1280, conf/iou 0.2/0.5, wrist event window, brand/negative
   sets), known weaknesses and the `1015` dataset rights (internal-only,
@@ -71,7 +71,7 @@ their original narrative order.
   **AGPL-3.0**, no weights or brand reference images enter git, runtime/service
   use needs legal sign-off or a commercial licence, and the optional annotation
   code stays in `jcheng-learning`. `LICENSE-REVIEW.md` gains the YOLO-World row;
-  only `config/k27_bottle_brand.yaml` is added here. No runtime import and no
+  only `config/jcr-mmr-002_bottle_brand.yaml` is added here. No runtime import and no
   motion command.
 - Wrist depth audit and tray-plane fix (2026-12-03): `_sample_corner_depth`
   treats an out-of-frame corner as NaN (no wrapped slice) and drops the
