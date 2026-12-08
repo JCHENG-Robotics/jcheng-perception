@@ -40,6 +40,10 @@
 > wrist metric stays Unverified. Repeatable dual-view, multi-pose accuracy and
 > motion integration are not verified.
 
+## Offline retention observer (2026-12-07)
+
+An [offline retention observer](evidence/20261206_retention_observer/README.md) classifies synthetic feature windows and generated ArUco images. A labelled physical capture is still needed to measure retention and slip accuracy.
+
 ## Current state
 
 | Item | State | Evidence |
