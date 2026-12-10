@@ -43,11 +43,20 @@
 
 The [2026-12-06 evidence](evidence/20261206_retention_observer/README.md) records 28 local synthetic tests passing (21 feature-window and 7 generated-marker tests). No real objects, camera acquisition or robot session were evaluated.
 
+## Progress through 2026-12-10
+
+No runtime or evidence change since the 2026-12-07 sync; the `JCR-MMR-002`
+rename (#89) is config/docs only. The unit gate re-ran on 2026-12-10: **412
+passed, 2 skipped** (the two skips need `rclpy`; the ArUco tests skip only when
+`cv2.aruco.detectMarkers` is unavailable). The retention observer remains
+synthetic-only and slip accuracy is **Unverified**; motion, navigation and
+drift evidence is unchanged and still not claimed.
+
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (384 passed, 2 skipped, 2026-12-06) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (412 passed, 2 skipped, 2026-12-10) | `tests/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |

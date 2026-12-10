@@ -8,6 +8,12 @@ their original narrative order.
 
 ## [Unreleased]
 
+- Documentation sync (2026-12-10): records that no runtime or evidence change
+  followed the 2026-12-07 sync. The `JCR-MMR-002` rename (#89) is config/docs
+  only. The ROS-free suite is 412 passed, 2 skipped (2026-12-10); the ArUco
+  retention tests skip only where `cv2.aruco.detectMarkers` is unavailable.
+  No accuracy, motion, navigation or drift claim is added.
+
 - Offline object-retention observer (2026-12-06):
   `jcheng_perception_core.retention` classifies a time-ordered feature window
   as HELD / NOT_HELD / SLIPPING / OCCLUDED / UNKNOWN / INVALID without a camera,
