@@ -122,6 +122,18 @@ target pose for the arm planner.
 
 An [offline retention observer](evidence/20261206_retention_observer/README.md) classifies synthetic feature windows and generated ArUco images.
 
+## Progress through 2026-12-10
+
+No runtime or evidence landed after the 2026-12-07 sync except documentation:
+the `JCR-MMR-002` identity rename ([#89](https://github.com/JCHENG-Robotics/jcheng-perception/pull/89),
+2026-12-07) re-applied the config and docs identity with no detector or runtime
+change. The ROS-free suite is **412 passed, 2 skipped** (local run 2026-12-10;
+the two skips need `rclpy`). The ArUco retention tests conditionally skip when
+the OpenCV build exposes `cv2.aruco` but not `detectMarkers`. Retention and slip
+accuracy, wrist raw depth scale, repeatable dual-view, multi-pose accuracy and
+motion integration remain **Unverified**; the retention observer is still
+synthetic-only with no labelled physical in-hand sequence.
+
 ## 1. Why this split
 
 | Constraint | Design response |
@@ -235,7 +247,7 @@ jcheng-perception/
 │   ├── slot_target.py            # place slot from a seated tray
 │   ├── run_core_tests.sh
 │   └── check_repo.sh
-├── tests/                        # 240 ROS-free tests
+├── tests/                        # 414 ROS-free tests
 └── capability.yaml
 ```
 
@@ -336,7 +348,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Output track | 1 confirmed, two-view fused, weights 0.21 / 0.79, phase FINE |
 | Real-model CPU smoke | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s (first frame), 4 boxes each |
 | Real-model GPU smoke | RTX 3060: Ultralytics steady **9.0 ms (FP32) / 7.4 ms (FP16)** per image; ROS node 54.3 ms/frame average |
-| Unit tests | 197 passed (current `main`, 2026-11-30) |
+| Unit tests | 412 passed, 2 skipped (`main`, 2026-12-10) |
 | colcon build | 5 packages (Jazzy host) |
 
 > These synthetic numbers are not hardware accuracy or latency validation. The

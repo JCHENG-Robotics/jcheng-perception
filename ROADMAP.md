@@ -44,6 +44,15 @@
 
 An [offline retention observer](evidence/20261206_retention_observer/README.md) classifies synthetic feature windows and generated ArUco images. A labelled physical capture is still needed to measure retention and slip accuracy.
 
+## Progress through 2026-12-10
+
+Documentation only since the 2026-12-07 sync: the `JCR-MMR-002` identity rename
+(#89) with no detector or runtime change. The ROS-free suite is 412 passed,
+2 skipped (2026-12-10). No new hardware evidence exists, so retention/slip
+accuracy, the wrist raw depth scale, repeatable dual-view, multi-pose accuracy
+and motion integration keep their previous status; nothing here is promoted
+from synthetic to hardware.
+
 ## Current state
 
 | Item | State | Evidence |
