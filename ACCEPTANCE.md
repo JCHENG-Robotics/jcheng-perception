@@ -52,11 +52,16 @@ passed, 2 skipped** (the two skips need `rclpy`; the ArUco tests skip only when
 synthetic-only and slip accuracy is **Unverified**; motion, navigation and
 drift evidence is unchanged and still not claimed.
 
+## Progress through 2026-12-17
+
+The draft offline seat-witness report builder ([#92](https://github.com/JCHENG-Robotics/jcheng-perception/pull/92), 2026-12-17) adds `scripts/seat_witness.py`, `docs/SEAT_WITNESS.md`, synthetic fixtures and `tests/test_seat_witness.py`. It classifies observation JSON into `seated`, `edge_only`, `lateral_aligned_not_vertical`, `slipped_after_release` or `unknown`, and returns `unknown` for missing side view, conflicting observations or unfrozen tolerances. Offline only: no camera, robot or DDS access and no result claim. The ROS-free suite re-ran on 2026-12-17: **420 passed, 2 skipped** (the two skips need `rclpy`).
+
 ## 1. Gates
 
 | Gate | Command | Level | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | `python3 -m pytest tests -q` | L1 | pass (412 passed, 2 skipped, 2026-12-10) | `tests/` |
+| Unit tests | `python3 -m pytest tests -q` | L1 | pass (420 passed, 2 skipped, 2026-12-17) | `tests/` |
+| Seat witness draft builder (synthetic) | `python3 -m pytest tests/test_seat_witness.py -q` | L1 | pass (8 tests, 2026-12-17) | `tests/test_seat_witness.py`; `tests/fixtures/seat_witness/` |
 | Systemd deploy checks | `python3 -m pytest tests/test_systemd_deploy.py -q` | L0 | pass (22 static tests) | `tests/test_systemd_deploy.py` |
 | Domain-42 relay tests | `python3 -m pytest ros2_ws/src/jcheng_perception_relay/test -q` | L1 (local Jazzy) | pass (3 tests) | `docs/RELAY.md` |
 | Cell-frame registry/fit tests | `python3 -m pytest tests/test_cell_frame.py tests/test_cell_fit.py tests/test_cell_evidence.py -q` | L1 | pass | `tests/`; `evidence/calibration_20261130_cell_frame/` |
@@ -134,6 +139,7 @@ drift evidence is unchanged and still not claimed.
 | The seated-tray place slot is measured from the top camera without the TCP | L5 (single seated image) | `evidence/slot_target_20261201/`; `docs/SLOT_TARGET.md` |
 | The advisor client turns only a `JUDGE` reply into a box and treats `SKIP`/`NO_MASK` as empty | L1 + L3 (smoke) | `tests/test_detectors.py`; `docs/ADVISOR.md` |
 | No detector runs on the Pi 5 and no motion command is published | L0 | static tests; `docs/FAILURE_MODES.md` |
+| The offline seat-witness builder classifies synthetic fixtures into the five declared verdicts and returns `unknown` for missing side view, conflicts or unfrozen tolerances | L1 (synthetic fixtures only) | `tests/test_seat_witness.py`; `tests/fixtures/seat_witness/`; `docs/SEAT_WITNESS.md` |
 
 ## 3. Not verified
 
@@ -165,6 +171,7 @@ drift evidence is unchanged and still not claimed.
 | Advisor client deployment | Only offline tests and a two-frame HTTP smoke; the capacity run processed 36/120 (30%) at 1 Hz | Not usable as a production detector at the tested rate |
 | Jazzy GPU image | `deploy/Dockerfile.gpu` moved to the Jazzy base (2026-11-28); not rebuilt or GPU-verified | GPU runtime on the Jazzy image is unverified |
 | Systemd-stack long-run stability | Installed and observed; the longest idle window recorded is ~4.5 min | Longer stability is unknown |
+| Physical seat-witness verdicts | Only synthetic fixtures exist; tolerances, measurement positions and the calibration hash are not site/QA-confirmed (E09) | No physical seating accuracy, edge-only or slip claim |
 
 ## 4. Limitations
 
@@ -202,6 +209,10 @@ drift evidence is unchanged and still not claimed.
 - A container restart can leave the D435i depth unit closed; the recovered
   procedure restarts `armpi-rs-depth` and the ingress.
 - Model weights and third-party runtimes carry their own licenses.
+- The seat-witness report builder is a draft offline schema/verdict tool. It is
+  not evaluated on camera or robot data, and its verdicts carry no hardware
+  claim until site/QA freeze the tolerances and a labelled physical sequence
+  exists.
 
 ## 5. Sign-off
 

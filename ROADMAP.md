@@ -44,6 +44,20 @@
 
 An [offline retention observer](evidence/20261206_retention_observer/README.md) classifies synthetic feature windows and generated ArUco images. A labelled physical capture is still needed to measure retention and slip accuracy.
 
+## Progress through 2026-12-17
+
+The draft offline seat-witness report builder (#92, 2026-12-17) adds
+`scripts/seat_witness.py`, `docs/SEAT_WITNESS.md`, synthetic fixtures and
+`tests/test_seat_witness.py`. It returns `seated`, `edge_only`,
+`lateral_aligned_not_vertical`, `slipped_after_release` or `unknown` for
+observation JSON plus frozen tolerances; missing side view, conflicts or
+unfrozen tolerances yield `unknown`, never success. Offline only: no camera,
+robot or DDS access and no result claim. Site/QA confirmation of tolerances,
+measurement positions and the calibration hash (E09) is still pending. The
+ROS-free suite is **420 passed, 2 skipped** (2026-12-17). No hardware evidence
+was added, so the earlier retention/slip, wrist-depth, dual-view and multi-pose
+statuses are unchanged.
+
 ## Progress through 2026-12-10
 
 Documentation only since the 2026-12-07 sync: the `JCR-MMR-002` identity rename
@@ -96,6 +110,7 @@ from synthetic to hardware.
 | Midline-anchored slot fit | Partial, single seated image (2026-12-04): long sides anchored on the tray silhouette centre; target `(0.19905, 0.00248)` m, yaw `0.973°`; free fit still 10.8 mm narrow; fails closed beyond `--max-size-error` | `scripts/slot_target.py`; `docs/SLOT_TARGET.md`; `evidence/slot_target_20261201/`; `tests/test_slot_target.py` |
 | Five-point alignment, placement gate, side seating check | Complete, offline (2026-12-05): rigid `(dx,dy,dyaw)` with residuals; 100 mm slot gate; side-camera contour drop 68 px seated / 24-44 on rim / 0 empty; moved-camera refusal | `scripts/five_point_align.py`; `scripts/slot_zone.py`; `scripts/side_slot_check.py`; `tests/test_alignment_tools.py` |
 | Pre-insert measure/correct loop | Implemented, offline only (2026-12-05): `insert_servo.py`; not run on hardware; 1 mm clearance needs contact/self-centring | `scripts/insert_servo.py` |
+| Seat witness report builder | Draft, offline only (2026-12-17): five verdict classes from observation JSON and frozen tolerances; synthetic fixtures only; no hardware result | `scripts/seat_witness.py`; `docs/SEAT_WITNESS.md`; `tests/test_seat_witness.py`; `tests/fixtures/seat_witness/` |
 | Offline tray-corner benchmark | Complete, offline (2026-12-02): 90-frame labelled benchmark; keypoint models 4.6-5.0 px median (P1 not met); seg + known-rectangle edge fit stays the pose source | `scripts/eval_track.py`; `evidence/eval_track_20261202/` |
 | D18 hand-eye qualification gate | Complete, offline (2026-12-02): a `valid`/`deployable` claim needs a qualified record and evidence receipt | `docs/HANDEYE-QUALIFICATION.md`; `tests/test_handeye_qualification.py` |
 | R5 clock-domain and timestamp-quality registry | Complete, offline (2026-12-02): three clock domains, four quality levels, affine mapping and fail-closed budget checks | `jcheng_perception_core/clock_quality.py`; `docs/TIME_QUALITY.md` |

@@ -122,6 +122,20 @@ target pose for the arm planner.
 
 An [offline retention observer](evidence/20261206_retention_observer/README.md) classifies synthetic feature windows and generated ArUco images.
 
+## Progress through 2026-12-17
+
+The offline seat-witness report builder ([#92](https://github.com/JCHENG-Robotics/jcheng-perception/pull/92),
+2026-12-17) adds `scripts/seat_witness.py` and `docs/SEAT_WITNESS.md`. It builds
+a `jcheng.perception.seat_witness.v1` record from an observation JSON and
+site/QA-frozen tolerances and returns `seated`, `edge_only`,
+`lateral_aligned_not_vertical`, `slipped_after_release` or `unknown`;
+`unknown` is never counted as success. Synthetic positive, negative and unknown
+fixtures plus tests are included. This is a draft, offline-only builder: no
+camera, robot or DDS access and no result claim. Tolerances, measurement
+positions and the calibration hash remain unfrozen until site/QA sign-off (E09).
+The ROS-free suite is **420 passed, 2 skipped** (local run 2026-12-17; the two
+skips need `rclpy`).
+
 ## Progress through 2026-12-10
 
 No runtime or evidence landed after the 2026-12-07 sync except documentation:
@@ -348,7 +362,7 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 | Output track | 1 confirmed, two-view fused, weights 0.21 / 0.79, phase FINE |
 | Real-model CPU smoke | ONNX 197.5 ms / OpenVINO 126.7 ms / Ultralytics 1.04 s (first frame), 4 boxes each |
 | Real-model GPU smoke | RTX 3060: Ultralytics steady **9.0 ms (FP32) / 7.4 ms (FP16)** per image; ROS node 54.3 ms/frame average |
-| Unit tests | 412 passed, 2 skipped (`main`, 2026-12-10) |
+| Unit tests | 420 passed, 2 skipped (`main`, 2026-12-17) |
 | colcon build | 5 packages (Jazzy host) |
 
 > These synthetic numbers are not hardware accuracy or latency validation. The
