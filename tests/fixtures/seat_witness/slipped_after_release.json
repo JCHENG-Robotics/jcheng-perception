@@ -1,0 +1,22 @@
+{
+  "trial_id": "trial-001",
+  "captured_at": "2026-12-17T10:00:00Z",
+  "clock_source": "perception_monotonic",
+  "reference_frame": "cell",
+  "calibration_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "raw_frames": [
+    "frame://top/001.png",
+    "frame://side/001.png"
+  ],
+  "side_view_present": true,
+  "after_release": {
+    "lateral_mm": 0.2,
+    "vertical_mm": 0.1,
+    "support": "fixture_floor"
+  },
+  "after_retreat": {
+    "lateral_mm": 2.0,
+    "vertical_mm": 0.1,
+    "support": "fixture_floor"
+  }
+}

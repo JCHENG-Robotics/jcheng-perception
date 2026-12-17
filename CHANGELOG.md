@@ -8,6 +8,16 @@ their original narrative order.
 
 ## [Unreleased]
 
+### Added
+
+- Draft seat-witness offline report builder (`scripts/seat_witness.py`,
+  `docs/SEAT_WITNESS.md`) with synthetic positive/negative/unknown fixtures and
+  tests for `seated`, `edge_only`, `lateral_aligned_not_vertical`,
+  `slipped_after_release` and `unknown`. Offline only; no camera, robot or DDS
+  access and no result claim.
+
+## [Unreleased]
+
 - Documentation sync (2026-12-10): records that no runtime or evidence change
   followed the 2026-12-07 sync. The `JCR-MMR-002` rename (#89) is config/docs
   only. The ROS-free suite is 412 passed, 2 skipped (2026-12-10); the ArUco
