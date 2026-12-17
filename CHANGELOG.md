@@ -13,10 +13,16 @@ their original narrative order.
 - Draft seat-witness offline report builder (`scripts/seat_witness.py`,
   `docs/SEAT_WITNESS.md`) with synthetic positive/negative/unknown fixtures and
   tests for `seated`, `edge_only`, `lateral_aligned_not_vertical`,
-  `slipped_after_release` and `unknown`. Offline only; no camera, robot or DDS
+  `slipped_after_release` and `unknown` ([#92](https://github.com/JCHENG-Robotics/jcheng-perception/pull/92)). Offline only; no camera, robot or DDS
   access and no result claim.
 
-## [Unreleased]
+### Changed
+
+- Documentation sync (2026-12-17): records the draft seat-witness report
+  builder and its synthetic fixtures; the ROS-free suite is 420 passed,
+  2 skipped (2026-12-17). Tolerances, measurement positions and calibration
+  hash remain unconfirmed pending site/QA sign-off (E09); no seating-accuracy or
+  hardware claim is added.
 
 - Documentation sync (2026-12-10): records that no runtime or evidence change
   followed the 2026-12-07 sync. The `JCR-MMR-002` rename (#89) is config/docs

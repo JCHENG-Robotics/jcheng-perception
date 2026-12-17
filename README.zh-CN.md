@@ -84,6 +84,10 @@
 
 [离线持稳观测器](evidence/20261206_retention_observer/README.md)使用合成特征窗口和生成的 ArUco 图像验证分类。实物持稳及滑移识别准确率尚未验证。
 
+## 进展（截至 2026-12-17）
+
+离线入座见证报告构建器（[#92](https://github.com/JCHENG-Robotics/jcheng-perception/pull/92)，2026-12-17）新增 `scripts/seat_witness.py` 与 `docs/SEAT_WITNESS.md`。它从观测 JSON 和站点/QA 冻结的容差构建 `jcheng.perception.seat_witness.v1` 记录，输出 `seated`、`edge_only`、`lateral_aligned_not_vertical`、`slipped_after_release` 或 `unknown`；`unknown` 永不计入成功。仓库包含合成的正例、反例与 unknown 夹具及测试。这是草稿、纯离线的构建器：不访问相机、机器人或 DDS，也不作出结果声明。容差、观测位置与标定哈希在站点/QA 签署（E09）之前仍未冻结。ROS 无关测试为 **420 passed、2 skipped**（2026-12-17 本地运行；两项跳过需要 `rclpy`）。
+
 ## 进展（截至 2026-12-10）
 
 2026-12-07 文档同步之后没有新的运行时或证据变更，只有文档：`JCR-MMR-002` 身份重命名（[#89](https://github.com/JCHENG-Robotics/jcheng-perception/pull/89)，2026-12-07）重新应用了配置与文档身份，检测器与运行时未变。ROS 无关测试为 **412 passed、2 skipped**（2026-12-10 本地运行；两项跳过需要 `rclpy`）。当 OpenCV 构建提供 `cv2.aruco` 但没有 `detectMarkers` 时，ArUco 持稳测试会条件跳过。持稳/滑移准确率、腕部原始深度尺度、可重复双视角、多姿态精度与运动集成仍为 **未验证**；持稳观测器仍仅限合成数据，缺少带标注的实物手内序列。
