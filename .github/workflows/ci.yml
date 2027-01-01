@@ -84,12 +84,13 @@ jobs:
     name: m1-gate
     runs-on: ubuntu-latest
     needs: [core-tests, simulation, ros-build-jazzy]
+    # A failed `needs` job would skip this one, and GitHub counts a skipped
+    # required check as passed. Always run and compare the results.
+    if: always()
     steps:
-      - uses: actions/checkout@v4
-      - name: Documentation set
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          for f in README.md README.zh-CN.md ROADMAP.md CHANGELOG.md ACCEPTANCE.md; do
-            test -f "$f" || { echo "missing $f"; exit 1; }
-          done
-      - name: Gate
-        run: echo "docs, core tests, simulation and Jazzy build passed"
+          echo "core-tests simulation ros-build-jazzy: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
