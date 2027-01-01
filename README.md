@@ -503,9 +503,9 @@ Full fields: [TOPICS.md](docs/TOPICS.md).
 
 ## 11. License
 
-The license review is in progress; this repository has no `LICENSE` and all
-rights are reserved. Model weights and third-party inference runtimes remain
-under their own licenses; see [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
+MIT; see [LICENSE](LICENSE). Model weights and third-party inference
+runtimes remain under their own licenses (Ultralytics is AGPL-3.0 by default);
+see [LICENSE-REVIEW.md](LICENSE-REVIEW.md).
 
 ## 12. Ore scene understanding (offline S1)
 
