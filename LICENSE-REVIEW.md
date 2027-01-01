@@ -1,8 +1,8 @@
-# License review — pending
+# License review
 
-This repository does **not** ship a `LICENSE` file. Copyright is reserved;
-JCHENG-Robotics license review is in progress, consistent with the other
-organization repositories.
+Original code and documentation in this repository are **MIT** (owner decision,
+2027-01-01); see [LICENSE](LICENSE). Model weights and the third-party
+runtimes listed below are not covered.
 
 ## What is in this repository
 
@@ -69,7 +69,7 @@ format before use. No weight file may enter the repository tree.
 Weights are deliberately not committed. The `gpu.yaml` paths point outside the
 repository. Anyone adding a weight file must record its origin, license and
 export format in this file before committing it. Ultralytics `YOLO` model
-weights are subject to the Ultralytics license, not this repository's pending
+weights are subject to the Ultralytics license, not this repository's MIT
 license.
 
 ## Vendor and baseline material

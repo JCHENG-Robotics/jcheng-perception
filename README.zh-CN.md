@@ -395,8 +395,9 @@ systemd unit。
 
 ## 11. 许可
 
-许可证审查进行中；本仓库没有 `LICENSE`，默认版权保留。模型权重与第三方
-推理框架的许可由使用者自行遵守，详见 [LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
+MIT，见 [LICENSE](LICENSE)。模型权重与第三方推理框架不在其覆盖范围内，
+仍按各自的许可证（Ultralytics 默认 AGPL-3.0），由使用者自行遵守，详见
+[LICENSE-REVIEW.md](LICENSE-REVIEW.md)。
 
 ## 12. 矿石场景理解（离线 S1）
 
