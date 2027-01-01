@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>Laptop GPU asynchronous two-stream YOLO detection</description>
   <maintainer email="maintainer@example.invalid">JCHENG Robotics</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>ament_index_python</exec_depend>

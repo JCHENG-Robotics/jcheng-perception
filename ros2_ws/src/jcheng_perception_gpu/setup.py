@@ -30,7 +30,7 @@ setup(
         'Laptop GPU host: asynchronous two-stream YOLO detection with '
         'capture-timestamp preservation and bounded per-camera queues'
     ),
-    license='Proprietary',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
