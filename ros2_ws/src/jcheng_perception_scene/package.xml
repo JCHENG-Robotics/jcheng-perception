@@ -9,7 +9,7 @@
     no DDS, no device access, no motion command.
   </description>
   <maintainer email="maintainer@example.invalid">JCHENG Robotics</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>

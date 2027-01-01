@@ -27,7 +27,7 @@ setup(
         'from domain 0 to the capability domain 42 without decoding or '
         're-stamping'
     ),
-    license='Proprietary',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

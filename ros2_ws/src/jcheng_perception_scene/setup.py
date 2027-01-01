@@ -25,7 +25,7 @@ setup(
         'Offline ore instance segmentation, versioned scene state, '
         'evidence-labelled evaluation and CLI'
     ),
-    license='Proprietary',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

@@ -21,7 +21,7 @@ setup(
         'ROS-free timestamp matching, depth back-projection, association, '
         'distance-weighted two-view fusion and Kalman tracking'
     ),
-    license='Proprietary',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [],

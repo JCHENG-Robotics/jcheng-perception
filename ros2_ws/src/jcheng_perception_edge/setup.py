@@ -30,7 +30,7 @@ setup(
         'Pi 5 edge: camera capture, JPEG uplink, timestamp matching, depth '
         'back-projection and two-view fusion; no YOLO inference'
     ),
-    license='Proprietary',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
